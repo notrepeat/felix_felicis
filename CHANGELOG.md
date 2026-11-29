@@ -23,9 +23,19 @@ está en sus notas (`docs/release/`); aquí queda el resumen.
 - `init` crea `bundle/index.md` con `okf_version: "0.3"`, `title` y
   `description`; `init --git`, uno por universo. Los bundles nuevos se leen
   con las reglas de OKF v0.3.
+- OKF v0.3, nivel 3 (propuesta 15). `[layout] titulo_opcional = true`: una nota
+  sin `title` toma el nombre de su archivo, y al escribirla no se agrega.
+  Los destinos de arista aceptan rutas OKF (`"/n/x.md"`, `"./x.md"`,
+  `"../n/x.md"`), resueltas según §6, además de `"[[stem]]"`;
+  `[layout] aristas_como_rutas = true` las escribe como ruta desde la raíz.
+  `validate` avisa las claves del manifiesto que define OKF. Sin esas
+  opciones, nada cambia.
 - Nuevas funciones públicas: `universo_okf::bundle::{cargar_bundle_con_avisos,
   AvisoBundle, okf_version_declarada, lee_como_okf_v03,
-  VERSIONES_OKF_CONOCIDAS}`.
+  VERSIONES_OKF_CONOCIDAS, claves_que_define_okf, CLAVES_OKF}` y
+  `universo_okf::documento::es_ruta_okf`; `Layout` gana los campos
+  `titulo_opcional` y `aristas_como_rutas` (quien construya un `Layout` a mano
+  debe agregarlos).
 
 ## 0.9.0 — 2026-11-24
 

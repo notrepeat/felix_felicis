@@ -207,9 +207,9 @@ detalla qué cambió. El mapeo es normativo:
 |---|---|
 | Nodo (identidad pura) | Archivo markdown — el path ES la identidad |
 | $\tau$ (tipado) | Campo `type` (único obligatorio en OKF) |
-| $\lambda$ (etiquetado) | `title` (`description` y `tags` quedan como metadatos fuera de la firma: decisión D3 del plan 01, 2026-09-01) |
+| $\lambda$ (etiquetado) | `title` (`description` y `tags` quedan como metadatos fuera de la firma: decisión D3 del plan 01, 2026-09-01). Obligatorio, salvo con `[layout] titulo_opcional = true`: entonces una nota sin `title` toma el nombre de su archivo, como permite OKF v0.3 §4.1 |
 | $\iota$ (mereología) | Jerarquía de directorios + `index.md` (en un bundle que declara OKF v0.3, `index.md` y `log.md` son reservados y nunca son nodos: ι sale de `layout.parent_key`) |
-| Aristas tipadas | Links markdown entre conceptos + campo de tipo de arista |
+| Aristas tipadas | Una clave por tipo de arista en el frontmatter, con destinos `"[[stem]]"` o rutas OKF v0.3 (`"/n/x.md"` desde la raíz, `"./x.md"` desde el directorio de la nota, §6). Con `[layout] aristas_como_rutas = true` el motor escribe rutas desde la raíz, que un consumidor OKF reconoce; los `[[wikilinks]]` no son enlaces en OKF v0.3 (§6.1) |
 | $\preceq$ (prioridad epistémica) | Campo `standing` (**construcción nuestra**: extensión del frontmatter) |
 | Historial de revisión | `log.md` |
 | $I$, check, revisión, match | No existen en OKF — son nuestro motor |
@@ -226,7 +226,11 @@ sin `type` no es un concepto, se omite y `validate` lo avisa (§3.2); los
 archivos y directorios que empiezan con `.` no son parte del bundle (§3.2).
 Un bundle que declara una versión anterior, o ninguna, se lee como antes. En
 cualquier versión, una clave repetida en el frontmatter es el error
-`ClaveDuplicada` (§4); antes ganaba la última sin aviso.
+`ClaveDuplicada` (§4); antes ganaba la última sin aviso. `validate` avisa si
+una clave del manifiesto coincide con una que define OKF (`status`,
+`superseded_by`, `resource`…): un consumidor OKF la leerá con el significado
+de la especificación; las claves propias nuevas conviene escribirlas con el
+prefijo `x-` (§4.1).
 
 Hay una tensión que conviene dejar documentada. En $U$, el nodo es identidad
 pura; pero el archivo OKF que lo representa tiene un **cuerpo markdown

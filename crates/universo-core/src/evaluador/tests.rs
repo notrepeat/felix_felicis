@@ -64,6 +64,8 @@ fn manifiesto_prueba() -> Manifiesto {
             sin_iota: vec!["n/libre".into()],
             ignorados: vec!["log.md".into()],
             parent_key: None,
+            titulo_opcional: false,
+            aristas_como_rutas: false,
         },
     }
 }

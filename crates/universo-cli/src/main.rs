@@ -511,6 +511,7 @@ fn ejecutar_validate(
     };
 
     let version_okf = universo_okf::bundle::okf_version_declarada(raiz);
+    let claves_okf = universo_okf::bundle::claves_que_define_okf(&manifiesto_cargado);
     match universo_okf::bundle::cargar_bundle_con_avisos(raiz, manifiesto_cargado) {
         Ok((estructura, avisos)) => match formato {
             Formato::Texto => {
@@ -523,6 +524,11 @@ fn ejecutar_validate(
                 {
                     texto_avisos.push_str(&format!(
                         "aviso: index.md declara okf_version {v:?}, que este motor no conoce; se lee como 0.3\n"
+                    ));
+                }
+                for clave in &claves_okf {
+                    texto_avisos.push_str(&format!(
+                        "aviso: la clave `{clave}` del manifiesto la define OKF v0.3; un consumidor OKF la leerá con ese significado (las claves propias nuevas, mejor con prefijo x-)\n"
                     ));
                 }
                 if !texto_avisos.is_empty()
