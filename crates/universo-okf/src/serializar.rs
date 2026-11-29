@@ -55,6 +55,15 @@ impl DocumentoCandidato {
         Self { path, contenido }
     }
 
+    /// El mismo documento con otro contenido: el plan de staging lo usa para
+    /// conservar los bytes de una nota que no cambió (OKF v0.3 §4).
+    pub(crate) fn con_contenido(&self, contenido: String) -> Self {
+        Self {
+            path: self.path.clone(),
+            contenido,
+        }
+    }
+
     /// Path lógico del nodo serializado.
     pub fn path(&self) -> &BundlePath {
         &self.path

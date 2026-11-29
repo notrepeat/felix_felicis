@@ -33,7 +33,7 @@ Resultados con `universo 0.8.0` (2026-11-24, Linux).
 | R11 | I11 | Error de sintaxis frente a rechazo | Los dos salen con código 1 |
 | R12 | I12 | `escritura_agentes = false` en `vigente` | Con la CLI, un autor `agente` aplica reglas vacías a `vigente` y luego promueve un criterio que antes se rechazaba |
 | R13 | I18 | Reglas con guarda que crecen con el bundle | 340 notas: `propose` admite con 40 reglas y se agota con 80; 1 000 notas: admite con 20 y se agota con 40. `check` admite siempre. Sin publicar: `propose` admite en los cuatro |
-| R14 | I19 | Apply de un delta que toca una nota | Las 5 notas pasan de 644 a 755. Sin publicar: quedan en 644 |
+| R14 | I19 | Apply de un delta que toca una nota | Las 5 notas pasan de 644 a 755 y se reescriben todas. Desde v0.9.0 quedan en 644; sin publicar, sólo cambia `n/x0002` |
 
 Los casos I9 (vistas generadas desde el bundle) e I13 a I16 (mensajes, tipado de
 aristas, cardinalidad exacta, apply por MCP) se describen en la propuesta: son

@@ -428,7 +428,10 @@ escrita que corregir.
 
 ## I19 — `propose --apply` reescribe todas las notas y las deja en 755
 
-**Estado (2026-11-24): el modo, hecho, sin publicar.** Las notas se crean con
+**Estado: hecho.** El modo, en v0.9.0. No reescribir lo que no cambió, sin
+publicar (2026-11-29, propuesta 15 nivel 2): una nota que el delta no toca
+conserva sus bytes, y en la que cambia sólo se reescriben sus claves
+cambiadas. Antes (2026-11-24): **el modo, hecho, sin publicar.** Las notas se crean con
 0o666 (644 con umask 0022); `fs_at` usaba 0o777 por omisión. Confirmado en
 `fs_at` 0.2.1 (`unix.rs`, `self.mode.unwrap_or(0o777)`). No reescribir las
 notas sin cambios **no** está hecho: la admisión reproduce el candidato

@@ -39,6 +39,7 @@ fn init_crea_un_repositorio_que_pasa_la_guardia() {
     for archivo in [
         "manifest.toml",
         "invariants.sx",
+        "bundle/index.md",
         "bundle/notas/bienvenida.md",
     ] {
         assert!(dir.join(archivo).is_file(), "{archivo}");
