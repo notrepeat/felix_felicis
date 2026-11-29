@@ -123,3 +123,96 @@ fn decide_por_la_version_declarada() {
     // Una versión que no se entiende se lee con las reglas más recientes.
     assert!(lee_como_okf_v03(Some("borrador")));
 }
+
+// --- Nivel 3: `title` opcional, aristas como rutas y claves que define OKF ---
+
+const MANIFIESTO_N3: &str = "version = \"okf3/2\"\n[nodos]\nsortes = [\"x\", \"Retirado\", \"Patrón\"]\n[[aristas]]\nclave = \"k\"\n[[predicados]]\nnombre = \"Estado\"\nclave = \"status\"\ndominio = [\"stable\"]\n[layout]\ndirectorios = [\"n\"]\ntitulo_opcional = true\naristas_como_rutas = true\n";
+
+fn manifiesto_n3(dir: &Path) -> universo_core::Manifiesto {
+    let ruta = dir.join("m.toml");
+    fs::write(&ruta, MANIFIESTO_N3).unwrap();
+    cargar_manifiesto(&ruta).unwrap()
+}
+
+#[test]
+fn title_opcional_y_aristas_como_rutas_relativas_y_absolutas() {
+    let dir = tempfile::tempdir().unwrap();
+    let raiz = dir.path();
+    escribir(
+        raiz,
+        "n/a.md",
+        "---\ntype: x\nk: [\"./b.md\", \"/n/sub/c.md\"]\n---\n",
+    );
+    escribir(raiz, "n/b.md", "---\ntype: x\ntitle: Otra\n---\n");
+    escribir(raiz, "n/sub/c.md", "---\ntype: x\nk: [\"../a.md\"]\n---\n");
+    let fuera = tempfile::tempdir().unwrap();
+    let (estructura, _) = cargar_bundle_con_avisos(raiz, manifiesto_n3(fuera.path())).unwrap();
+    let atomos: Vec<String> = estructura
+        .atomos()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    for esperado in [
+        "Edge(n/a→n/b#k#0, n/a, n/b, k)",
+        "Edge(n/a→n/sub/c#k#0, n/a, n/sub/c, k)",
+        "Edge(n/sub/c→n/a#k#0, n/sub/c, n/a, k)",
+        "HasLab(n/a, \"a\")",
+        "HasLab(n/b, \"Otra\")",
+    ] {
+        assert!(
+            atomos.contains(&esperado.to_string()),
+            "{esperado}: {atomos:?}"
+        );
+    }
+    // Al escribir: rutas desde la raíz y sin `title` si es el nombre del archivo.
+    let id = estructura
+        .por_path(&universo_core::BundlePath::nuevo("n/a").unwrap())
+        .unwrap();
+    let texto = universo_okf::serializar_nodo(&estructura, id);
+    assert!(
+        texto.contains("k: [\"/n/b.md\", \"/n/sub/c.md\"]"),
+        "{texto}"
+    );
+    assert!(!texto.contains("title:"), "{texto}");
+}
+
+#[test]
+fn una_ruta_que_sale_del_bundle_o_no_existe_queda_colgante() {
+    for destino in ["../../fuera.md", "./nadie.md"] {
+        let dir = tempfile::tempdir().unwrap();
+        escribir(
+            dir.path(),
+            "n/a.md",
+            &format!("---\ntype: x\nk: [\"{destino}\"]\n---\n"),
+        );
+        let fuera = tempfile::tempdir().unwrap();
+        let errores =
+            cargar_bundle_con_avisos(dir.path(), manifiesto_n3(fuera.path())).unwrap_err();
+        assert!(
+            errores.iter().any(|e| e.regla == Regla::TargetColgante),
+            "{errores:?}"
+        );
+    }
+}
+
+#[test]
+fn sin_titulo_opcional_title_sigue_siendo_obligatorio() {
+    let dir = tempfile::tempdir().unwrap();
+    escribir(dir.path(), "n/a.md", "---\ntype: x\n---\n");
+    let fuera = tempfile::tempdir().unwrap();
+    let errores = cargar_bundle_con_avisos(dir.path(), manifiesto(fuera.path())).unwrap_err();
+    assert!(
+        errores.iter().any(|e| e.regla == Regla::TitleAusente),
+        "{errores:?}"
+    );
+}
+
+#[test]
+fn avisa_las_claves_del_manifiesto_que_define_okf() {
+    let fuera = tempfile::tempdir().unwrap();
+    assert_eq!(
+        universo_okf::bundle::claves_que_define_okf(&manifiesto_n3(fuera.path())),
+        ["status"]
+    );
+    assert!(universo_okf::bundle::claves_que_define_okf(&manifiesto(fuera.path())).is_empty());
+}

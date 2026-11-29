@@ -457,6 +457,8 @@ mod tests {
                 sin_iota: Vec::new(),
                 ignorados: Vec::new(),
                 parent_key: None,
+                titulo_opcional: false,
+                aristas_como_rutas: false,
             },
         }
     }

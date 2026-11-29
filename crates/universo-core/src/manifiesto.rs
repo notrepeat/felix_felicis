@@ -166,6 +166,15 @@ pub struct Layout {
     /// Clave optativa de frontmatter cuyo escalar declara el `BundlePath`
     /// lógico del padre; una cadena vacía declara una raíz explícita.
     pub parent_key: Option<String>,
+    /// OKF v0.3 §4.1: `title` es opcional. Con `true`, una nota sin `title`
+    /// toma como etiqueta λ el nombre de su archivo, y al escribirla no se
+    /// agrega `title` si la etiqueta es ese nombre. Por omisión, `false`:
+    /// `title` es obligatorio en un universo de Felix.
+    pub titulo_opcional: bool,
+    /// OKF v0.3 §6: escribir las aristas como rutas desde la raíz del bundle
+    /// (`"/n/x.md"`), que cualquier consumidor OKF ve como enlaces, en vez de
+    /// `"[[x]]"`. Se leen las dos formas en cualquier caso.
+    pub aristas_como_rutas: bool,
 }
 
 /// Motivo de rechazo de un `Manifiesto` por `validar`.
@@ -842,6 +851,8 @@ pub(crate) mod tests {
                 sin_iota: vec![],
                 ignorados: vec!["log.md".into()],
                 parent_key: None,
+                titulo_opcional: false,
+                aristas_como_rutas: false,
             },
         }
     }
