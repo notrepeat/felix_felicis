@@ -430,3 +430,45 @@ fn version_imprime_nombre_y_version_del_paquete() {
         );
     }
 }
+
+#[test]
+fn validate_de_un_bundle_okf_v03_avisa_los_no_conceptos() {
+    let d = Constructor::nuevo()
+        .archivo(
+            "index.md",
+            "---\nokf_version: \"0.3\"\ntitle: Bundle\n---\n",
+        )
+        .archivo("n/x.md", "---\ntype: a\ntitle: X\n---\n")
+        .archivo("n/index.md", "---\ntype: a\ntitle: Índice\n---\n")
+        .archivo("n/README.md", "# Léeme\n")
+        .escribir();
+    let m = manifiesto_toml(d.path());
+    let raiz = d.path().to_str().unwrap();
+    let out = universo(&["validate", raiz, "--manifiesto", m.to_str().unwrap()]);
+    assert!(out.status.success());
+    // stdout conserva la línea de siempre; el aviso va a stderr.
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "OK: 1 nodos, 0 aristas\n"
+    );
+    let avisos = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        avisos.contains("aviso: n/README: no es un concepto (OKF v0.3 §3.2)"),
+        "{avisos}"
+    );
+    let out = universo(&[
+        "validate",
+        raiz,
+        "--manifiesto",
+        m.to_str().unwrap(),
+        "--format",
+        "json",
+    ]);
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["summary"]["okf_version"], "0.3");
+    assert_eq!(json["summary"]["nodes"], 1);
+    assert_eq!(
+        json["summary"]["non_concepts"],
+        serde_json::json!([{"path": "n/README", "reason": "sin_frontmatter"}])
+    );
+}

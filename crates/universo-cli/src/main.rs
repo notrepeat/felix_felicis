@@ -510,9 +510,26 @@ fn ejecutar_validate(
         }
     };
 
-    match cargar_bundle(raiz, manifiesto_cargado) {
-        Ok(estructura) => match formato {
+    let version_okf = universo_okf::bundle::okf_version_declarada(raiz);
+    match universo_okf::bundle::cargar_bundle_con_avisos(raiz, manifiesto_cargado) {
+        Ok((estructura, avisos)) => match formato {
             Formato::Texto => {
+                // Los avisos van a stderr: stdout conserva la línea OK de siempre.
+                let mut texto_avisos: String =
+                    avisos.iter().map(|a| format!("aviso: {a}\n")).collect();
+                if let Some(v) = version_okf
+                    .as_deref()
+                    .filter(|v| !universo_okf::bundle::VERSIONES_OKF_CONOCIDAS.contains(v))
+                {
+                    texto_avisos.push_str(&format!(
+                        "aviso: index.md declara okf_version {v:?}, que este motor no conoce; se lee como 0.3\n"
+                    ));
+                }
+                if !texto_avisos.is_empty()
+                    && let Err(causa) = error.write_all(texto_avisos.as_bytes())
+                {
+                    reportar_fallo_escritura(error, "stderr", &causa);
+                }
                 let mensaje = format!(
                     "OK: {} nodos, {} aristas\n",
                     estructura.len_nodos(),
@@ -526,10 +543,25 @@ fn ejecutar_validate(
             }
             Formato::Json => escribir_json_validate(
                 "valid",
-                Some(json!({
-                    "nodes": estructura.len_nodos(),
-                    "edges": estructura.len_aristas(),
-                })),
+                Some({
+                    // Las claves de OKF v0.3 sólo aparecen si hay algo que
+                    // informar: el JSON de un bundle sin `okf_version` ni
+                    // archivos omitidos es el mismo de siempre.
+                    let mut summary = json!({
+                        "nodes": estructura.len_nodos(),
+                        "edges": estructura.len_aristas(),
+                    });
+                    if let Some(version) = &version_okf {
+                        summary["okf_version"] = json!(version);
+                    }
+                    if !avisos.is_empty() {
+                        summary["non_concepts"] = avisos
+                            .iter()
+                            .map(|a| json!({"path": a.path, "reason": a.motivo}))
+                            .collect();
+                    }
+                    summary
+                }),
                 Vec::new(),
                 salida,
                 error,
