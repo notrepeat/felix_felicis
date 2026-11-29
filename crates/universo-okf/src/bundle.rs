@@ -42,6 +42,76 @@ fn nombre_archivo(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
+/// OKF v0.3 §3.1: nombres reservados en todo nivel; nunca son conceptos.
+const RESERVADOS_OKF: [&str; 2] = ["index.md", "log.md"];
+
+/// OKF v0.3 §3.1 y §3.2: el archivo no es parte del bundle (algún segmento
+/// empieza con `.`) o tiene un nombre reservado. Se descarta sin aviso. Sólo
+/// rige para bundles que declaran `okf_version` 0.3 o posterior: en los
+/// anteriores, un `index.md` sigue siendo el nodo de su directorio (ι).
+fn excluido_por_okf(relativa: &str) -> bool {
+    relativa
+        .split(['/', '\\'])
+        .any(|segmento| segmento.starts_with('.'))
+        || RESERVADOS_OKF.contains(&nombre_archivo(relativa))
+}
+
+/// Un `.md` que no es concepto según OKF v0.3 §3.2 (sin frontmatter o sin
+/// `type`): se salta y queda como aviso, no como error.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AvisoBundle {
+    /// Path lógico (sin `.md`).
+    pub path: String,
+    /// `sin_frontmatter` o `sin_type`.
+    pub motivo: &'static str,
+}
+
+impl std::fmt::Display for AvisoBundle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let detalle = match self.motivo {
+            "sin_frontmatter" => "no tiene frontmatter",
+            _ => "no tiene `type`",
+        };
+        write!(
+            f,
+            "{}: no es un concepto (OKF v0.3 §3.2): {detalle}; se omite",
+            self.path
+        )
+    }
+}
+
+/// `okf_version` del `index.md` raíz del bundle (OKF v0.3 §8.1), si lo
+/// declara. `None` si no hay `index.md`, si no tiene frontmatter o si no
+/// declara la versión: la v0.3 permite no declararla (§12).
+pub fn okf_version_declarada(raiz: &Path) -> Option<String> {
+    let texto = std::fs::read_to_string(raiz.join("index.md")).ok()?;
+    let documento = parsear_documento(&texto).ok()?;
+    documento
+        .entradas
+        .iter()
+        .find(|e| e.clave == "okf_version")
+        .map(|e| e.valor_escalar())
+        .filter(|v| !v.is_empty())
+}
+
+/// Versiones de OKF que este motor sabe leer.
+pub const VERSIONES_OKF_CONOCIDAS: [&str; 3] = ["0.1", "0.2", "0.3"];
+
+/// ¿Se leen las reglas de OKF v0.3 (reservados, no conceptos, caminos con
+/// punto)? Sí si el bundle declara una versión `0.3` o posterior, también una
+/// que el motor no conoce (lectura de mejor esfuerzo, §12). No si no declara
+/// versión o declara una anterior: el bundle se lee como hasta ahora.
+pub fn lee_como_okf_v03(version: Option<&str>) -> bool {
+    let Some(version) = version else {
+        return false;
+    };
+    let mut partes = version.split('.').map(|p| p.parse::<u64>().ok());
+    match (partes.next().flatten(), partes.next().flatten()) {
+        (Some(mayor), Some(menor)) => mayor > 0 || menor >= 3,
+        _ => true,
+    }
+}
+
 fn nombres_ignorados_ordenados(ignorados: &[String]) -> Vec<&str> {
     let mut nombres: Vec<_> = ignorados.iter().map(String::as_str).collect();
     nombres.sort_unstable();
@@ -356,7 +426,16 @@ pub fn parsear_bundle(
 
 pub(crate) fn parsear_bundle_desde_estructura(
     archivos: &[(String, String)],
+    estructura: Estructura,
+) -> Result<Estructura, Vec<ErrorBundle>> {
+    parsear_bundle_avisando(archivos, estructura, false, &mut Vec::new())
+}
+
+fn parsear_bundle_avisando(
+    archivos: &[(String, String)],
     mut estructura: Estructura,
+    okf_v03: bool,
+    avisos: &mut Vec<AvisoBundle>,
 ) -> Result<Estructura, Vec<ErrorBundle>> {
     let mut errores: Vec<ErrorBundle> = Vec::new();
     let indices_manifiesto = IndicesManifiesto::nuevo(estructura.manifiesto());
@@ -368,7 +447,9 @@ pub(crate) fn parsear_bundle_desde_estructura(
     let archivos: Vec<&(String, String)> = archivos
         .iter()
         .filter(|(path_original, _)| {
-            !contiene_nombre_ordenado(&ignorados, nombre_archivo(path_original), || {})
+            let ignorado =
+                contiene_nombre_ordenado(&ignorados, nombre_archivo(path_original), || {});
+            !(ignorado || okf_v03 && excluido_por_okf(path_original))
         })
         .collect();
     drop(ignorados);
@@ -418,6 +499,14 @@ pub(crate) fn parsear_bundle_desde_estructura(
 
         let documento = match parsear_documento(&archivo.contenido) {
             Ok(d) => d,
+            // OKF v0.3 §3.2: un `.md` sin frontmatter no es un concepto.
+            Err(ErrorDocumento::FrontmatterAusente) if okf_v03 => {
+                avisos.push(AvisoBundle {
+                    path: path_str,
+                    motivo: "sin_frontmatter",
+                });
+                continue;
+            }
             Err(err) => {
                 let (regla, linea) = match err {
                     ErrorDocumento::FrontmatterAusente => (Regla::FrontmatterAusente, None),
@@ -434,15 +523,47 @@ pub(crate) fn parsear_bundle_desde_estructura(
             }
         };
 
-        // Buscar `type` y, si aplica, la marca de retirado en disco.
-        let entrada_type = documento.entradas.iter().find(|e| e.clave == "type");
-        let Some(entrada_type) = entrada_type else {
+        // OKF v0.3 §4: un frontmatter no repite claves. `type` y `title` ya
+        // los rechaza el parser y la clave de padre tiene su propio error
+        // redactado (`ParentDuplicado`); antes, para las demás ganaba la última.
+        let mut vistas = std::collections::HashSet::new();
+        if let Some(repetida) = documento.entradas.iter().find(|e| {
+            Some(e.clave.as_str()) != parent_key.as_deref() && !vistas.insert(e.clave.as_str())
+        }) {
             errores.push(error(
                 Some(&path_str),
-                None,
-                Regla::TypeAusente,
-                "falta la entrada type",
+                Some(repetida.linea),
+                Regla::ClaveDuplicada,
+                format!(
+                    "clave duplicada `{}`: el frontmatter no puede repetir claves",
+                    repetida.clave
+                ),
             ));
+            continue;
+        }
+
+        // Buscar `type` y, si aplica, la marca de retirado en disco.
+        let entrada_type = documento.entradas.iter().find(|e| e.clave == "type");
+        // OKF v0.3 §3.2: sin `type` (o con `type` vacío) no es un concepto.
+        let entrada_type = if okf_v03 {
+            entrada_type.filter(|e| !e.valor_escalar().is_empty())
+        } else {
+            entrada_type
+        };
+        let Some(entrada_type) = entrada_type else {
+            if okf_v03 {
+                avisos.push(AvisoBundle {
+                    path: path_str,
+                    motivo: "sin_type",
+                });
+            } else {
+                errores.push(error(
+                    Some(&path_str),
+                    None,
+                    Regla::TypeAusente,
+                    "falta la entrada type",
+                ));
+            }
             continue;
         };
 
@@ -908,7 +1029,45 @@ fn cargar_bundle_con_observadores(
     )
 }
 
+/// Como [`cargar_bundle`], y además devuelve los `.md` que se omitieron por
+/// no ser conceptos (OKF v0.3 §3.2), para que `validate` los avise.
+pub fn cargar_bundle_con_avisos(
+    raiz: &Path,
+    manifiesto: Manifiesto,
+) -> Result<(Estructura, Vec<AvisoBundle>), Vec<ErrorBundle>> {
+    let mut avisos = Vec::new();
+    let estructura = cargar_bundle_con_limites_avisando(
+        raiz,
+        manifiesto,
+        LIMITES_BUNDLE,
+        identidad_directorio_para_recorrido,
+        || {},
+        |_| {},
+        &mut avisos,
+    )?;
+    Ok((estructura, avisos))
+}
+
 fn cargar_bundle_con_limites(
+    raiz: &Path,
+    manifiesto: Manifiesto,
+    limites: LimitesInventario,
+    obtener_identidad: impl FnMut(&Path) -> Result<Option<IdentidadDirectorio>, ErrorDirectorioAnclado>,
+    observar_recorrido: impl FnMut(),
+    antes_de_abrir_archivo: impl FnMut(&Path),
+) -> Result<Estructura, Vec<ErrorBundle>> {
+    cargar_bundle_con_limites_avisando(
+        raiz,
+        manifiesto,
+        limites,
+        obtener_identidad,
+        observar_recorrido,
+        antes_de_abrir_archivo,
+        &mut Vec::new(),
+    )
+}
+
+fn cargar_bundle_con_limites_avisando(
     raiz: &Path,
     manifiesto: Manifiesto,
     limites: LimitesInventario,
@@ -918,9 +1077,11 @@ fn cargar_bundle_con_limites(
         -> Result<Option<IdentidadDirectorio>, ErrorDirectorioAnclado>,
     mut observar_recorrido: impl FnMut(),
     mut antes_de_abrir_archivo: impl FnMut(&Path),
+    avisos: &mut Vec<AvisoBundle>,
 ) -> Result<Estructura, Vec<ErrorBundle>> {
     let mut errores: Vec<ErrorBundle> = Vec::new();
     let mut archivos: Vec<(String, String)> = Vec::new();
+    let okf_v03 = lee_como_okf_v03(okf_version_declarada(raiz).as_deref());
 
     if let Err(detalles) = manifiesto.validar() {
         return Err(errores_validacion_manifiesto(detalles));
@@ -1127,7 +1288,9 @@ fn cargar_bundle_con_limites(
         encontrados.sort();
         for ruta in encontrados {
             let relativa = relativa_a_raiz(&raiz_canonica, &ruta);
-            if contiene_nombre_ordenado(&ignorados, nombre_archivo(&relativa), || {}) {
+            if contiene_nombre_ordenado(&ignorados, nombre_archivo(&relativa), || {})
+                || (okf_v03 && excluido_por_okf(&relativa))
+            {
                 continue;
             }
             let ruta_canonica = match std::fs::canonicalize(&ruta) {
@@ -1202,7 +1365,14 @@ fn cargar_bundle_con_limites(
     // reportan todos los errores del bundle a la vez, sin ocultar unos
     // detrás de otros.
     drop(ignorados);
-    match parsear_bundle(&archivos, manifiesto) {
+    let resultado = match Estructura::nueva(manifiesto) {
+        Ok(estructura) => parsear_bundle_avisando(&archivos, estructura, okf_v03, avisos),
+        Err(universo_core::ErrorEstructura::Manifiesto(detalles)) => {
+            Err(errores_validacion_manifiesto(detalles))
+        }
+        Err(_) => unreachable!("Estructura::nueva solo falla por manifiesto inválido"),
+    };
+    match resultado {
         Ok(estructura) if errores.is_empty() => Ok(estructura),
         Ok(_) => {
             ordenar_errores(&mut errores);

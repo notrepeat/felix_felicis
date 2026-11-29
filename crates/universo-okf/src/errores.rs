@@ -113,6 +113,8 @@ pub enum Regla {
     /// Una clave estructural singular o un campo singular de mapping se
     /// repite y no puede resolverse de forma inequívoca.
     ClaveEstructuralDuplicada,
+    /// Una clave de primer nivel se repite en el frontmatter (OKF v0.3 §4).
+    ClaveDuplicada,
     /// El frontmatter no tiene línea de cierre `---`.
     FrontmatterSinCierre,
     /// Falta la entrada `type` del frontmatter.
@@ -169,6 +171,7 @@ impl std::fmt::Display for Regla {
             Regla::FrontmatterAusente => "FrontmatterAusente",
             Regla::FrontmatterMalformado => "FrontmatterMalformado",
             Regla::ClaveEstructuralDuplicada => "ClaveEstructuralDuplicada",
+            Regla::ClaveDuplicada => "ClaveDuplicada",
             Regla::FrontmatterSinCierre => "FrontmatterSinCierre",
             Regla::TypeAusente => "TypeAusente",
             Regla::TypeDesconocido => "TypeDesconocido",

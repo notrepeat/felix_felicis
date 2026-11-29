@@ -3,6 +3,23 @@
 Los cambios se agrupan por release. Desde `0.2.0`, el detalle de cada versión
 está en sus notas (`docs/release/`); aquí queda el resumen.
 
+## Sin publicar
+
+- Lectura de OKF v0.3 (propuesta 15, nivel 1). Si el `index.md` raíz del bundle
+  declara `okf_version` 0.3 o posterior: `index.md` y `log.md` no son nodos, un
+  `.md` sin frontmatter o sin `type` se omite con un aviso, y los caminos que
+  empiezan con `.` no son parte del bundle. Sin esa declaración, el bundle se
+  lee como antes.
+- `validate` avisa en stderr los `.md` omitidos; en JSON, `summary.okf_version`
+  y `summary.non_concepts`, sólo cuando hay algo que informar (el JSON de un
+  bundle sin `okf_version` ni archivos omitidos no cambia).
+- Una clave repetida en el frontmatter es el error `ClaveDuplicada`, en
+  cualquier versión (antes ganaba la última sin aviso). Cambio incompatible
+  para bundles que repetían claves.
+- Nuevas funciones públicas: `universo_okf::bundle::{cargar_bundle_con_avisos,
+  AvisoBundle, okf_version_declarada, lee_como_okf_v03,
+  VERSIONES_OKF_CONOCIDAS}`.
+
 ## 0.9.0 — 2026-11-24
 
 Uso diario por agentes: todas las fallas con su ubicación, un universo que
