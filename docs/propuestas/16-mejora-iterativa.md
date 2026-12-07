@@ -1,6 +1,7 @@
 # Propuesta 16 — Mejora iterativa: escuchar, decidir con datos y subir a los axiomas
 
-Estado: **borrador** (2026-12-06). Nada implementado. Extiende la
+Estado: **borrador** (2026-12-06), con las decisiones de diseño DP1–DP5
+tomadas. Nada implementado. Extiende la
 [fase 10](../plan/10-criterio-distribuible.md) (la escalera de universos y la
 detección de criterio, U13) y enmienda dos de sus decisiones, D7 y U12; la
 sección [Enmiendas a la fase 10](#enmiendas-a-la-fase-10) las detalla. Los
@@ -442,15 +443,17 @@ intervalos todavía; se publican completos junto con el banco):
   que está en contra va primero, los axiomas quedan fuera del lote, y se
   mide si las aceptaciones rápidas se objetan después.
 
-## Decisiones pendientes
+## Decisiones de diseño
 
-| # | Decisión | Opciones | Recomendación |
+Aceptadas por el dueño el 2026-12-06, tal como se recomendaron:
+
+| # | Decisión | Alternativa descartada | Decidido |
 |---|---|---|---|
-| DP1 | Dónde viven los casos | en el mismo universo que sus criterios / un universo `casos` con referencias entre universos | en el mismo universo durante la etapa 1, copiándolos al promover como se copian los proyectos (U11); las referencias entre universos se diseñan si el volumen lo pide |
-| DP2 | Cuándo corre la vía lenta | al cerrar / con `idle_prompt` / cada N mensajes | con `idle_prompt` y al cerrar, lanzado desacoplado |
-| DP3 | Modelo del analizador | el mismo de la sesión / uno más barato | uno más barato de la familia Claude, medido antes con el corpus de U13 |
-| DP4 | Qué inyecta la vía rápida | todo lo que coincide / solo lo que supera un umbral | solo lo que supera el umbral, con un máximo de líneas |
-| DP5 | Cuándo se pregunta por un silencio | en la sesión / en la revisión en lote | en la revisión en lote, salvo que el agente esté bloqueado |
+| DP1 | Dónde viven los casos | un universo `casos` con referencias entre universos | en el mismo universo que sus criterios durante la etapa 1, copiándolos al promover como se copian los proyectos (U11); las referencias entre universos se diseñan si el volumen lo pide |
+| DP2 | Cuándo corre la vía lenta | cada N mensajes | con `idle_prompt` y al cerrar, lanzado desacoplado |
+| DP3 | Modelo del analizador | el mismo de la sesión | uno más barato de la familia Claude, medido antes con el corpus de U13 |
+| DP4 | Qué inyecta la vía rápida | todo lo que coincide | solo lo que supera el umbral, con un máximo de líneas |
+| DP5 | Cuándo se pregunta por un silencio | en la sesión | en la revisión en lote, salvo que el agente esté bloqueado |
 
 ## Fuera de alcance
 
