@@ -3,9 +3,12 @@
 Los cambios se agrupan por release. Desde `0.2.0`, el detalle de cada versión
 está en sus notas (`docs/release/`); aquí queda el resumen.
 
-## Sin publicar
+## 0.11.0 — 2026-12-07
 
 Mejora iterativa del criterio ([propuesta 16](docs/propuestas/16-mejora-iterativa.md)).
+Ver [notas](docs/release/v0.11.0.md). Cambio incompatible pre-1.0: un
+repositorio de criterio creado con `0.10.x` debe cambiar `motor` en
+`felix.toml`.
 Un repositorio de criterio anterior se actualiza al esquema de captura v2 con
 `universo plantilla manifiesto` y `universo plantilla <universo>`, aplicados
 con `manifiesto aplicar` y `reglas aplicar`.
@@ -36,8 +39,10 @@ con `manifiesto aplicar` y `reglas aplicar`.
 - Capítulos [08 — inducción](docs/08-induccion.md) y
   [09 — epistemología](docs/09-epistemologia.md), y el banco de la teoría
   plantada (`evaluation/teoria-plantada/`), con resultados e intervalos.
-- Brazo de inyección para la evaluación de criterio de uso, sin correr: la
-  vía rápida no recupera criterio en las tareas de la evaluación.
+- Brazo de inyección para la evaluación de criterio de uso, sin correr: con
+  vocabulario, la vía rápida recupera 2 de 12 criterios en las tareas de la
+  evaluación (0,54–0,62 en el banco de desarrollo, con 4–12 % de controles
+  con inyección).
 
 ## 0.10.0 — 2026-11-29
 

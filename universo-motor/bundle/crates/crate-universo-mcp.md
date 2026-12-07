@@ -3,5 +3,5 @@ type: crate
 title: universo-mcp
 capa: c3
 depende_de: ["[[crate-universo-core]]", "[[crate-universo-okf]]"]
-en_version: ["[[ver-0-10-0]]"]
+en_version: ["[[ver-0-11-0]]"]
 ---

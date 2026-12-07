@@ -7,7 +7,7 @@ preciso de capacidades demostradas, con CI, demo e informe enlazados.
 
 | Campo | Valor |
 |---|---|
-| Estado | `v0.10.0` publicada (2026-11-29) |
+| Estado | `v0.11.0` preparada (2026-12-07) |
 | Depende de | 07, 08 |
 | Desbloquea | Decisión sobre capacidades avanzadas |
 
@@ -24,6 +24,7 @@ preciso de capacidades demostradas, con CI, demo e informe enlazados.
 | `v0.8.0` | Medición simple: `metrics` en el MCP y comandos de lectura desde cualquier carpeta. |
 | `v0.9.0` | Uso diario por agentes: todas las fallas con su ubicación, presupuesto por oración y el universo del motor. |
 | `v0.10.0` | OKF v0.3: lectura por versión declarada, escritura sin reserializar lo que no cambió, `title` opcional y aristas como rutas. |
+| `v0.11.0` | Mejora iterativa del criterio: casos, escucha en dos velocidades con vocabulario, revisión en lote, expediente e inducción de principios. |
 | `v1.0.0` | Contratos declarados estables y evidencia sostenida en uso real. |
 
 Mientras la API sea `0.x`, los parches corrigen comportamiento compatible y
