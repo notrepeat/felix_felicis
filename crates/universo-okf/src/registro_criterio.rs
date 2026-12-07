@@ -3,15 +3,18 @@
 //!
 //! Cada operación arma un delta `felix-delta-v2`, lo simula y, si se admite,
 //! lo aplica con CAS sobre el estado simulado, con autor y motivo en el
-//! historial. Usan el **esquema de captura v1** que `universo init --git` deja
+//! historial. Usan el **esquema de captura v2** que `universo init --git` deja
 //! en cada universo: tipos `criterio`, `evidencia` y `proyecto`; aristas
 //! `confirmado_en` (criterio → proyecto), `apoya` y `objeta` (evidencia →
 //! criterio), `en_proyecto` (evidencia → proyecto), y `reemplaza` y
 //! `contradice` (criterio → criterio); atributos `estado`, `validacion`,
 //! `fecha` y `forma` (opcional); directorios `criterios`, `evidencias` y
 //! `proyectos`. Las dos relaciones entre criterios y `forma` llegaron con D2
-//! (2026-11-19): un repositorio anterior se actualiza con
-//! `universo manifiesto aplicar` y luego `universo reglas aplicar`.
+//! (2026-11-19). Los casos (`caso`, `materia`, `rasgo`, `decision`, con
+//! `ilustra`, `discrepa`, `en_materia`, `presenta`, `decide` e `instancia`)
+//! llegaron con la propuesta 16 y se registran en `registro_caso`. Un
+//! repositorio anterior se actualiza con `universo manifiesto aplicar` y luego
+//! `universo reglas aplicar` (`universo plantilla` imprime las plantillas).
 use crate::{
     busqueda::normalizar,
     parsear_delta_json,
@@ -29,12 +32,13 @@ use std::{
 };
 use universo_core::{Atomo, BundlePath, Estructura, ResultadoPropuesta};
 
-/// Esquema de captura v1 (fase 10): el que usan `capturar`, `reforzar` y `objetar`.
-pub const MANIFIESTO_CRITERIO: &str = r#"# Esquema de captura v1 (fase 10).
-version = "criterio/1"
+/// Esquema de captura v2: el de la fase 10 (`capturar`, `reforzar`,
+/// `objetar`) más los casos de la propuesta 16 (M2, `universo caso`).
+pub const MANIFIESTO_CRITERIO: &str = r#"# Esquema de captura v2 (fase 10 y propuesta 16, M2).
+version = "criterio/2"
 
 [nodos]
-sortes = ["criterio", "evidencia", "proyecto", "Retirado", "Patrón"]
+sortes = ["criterio", "evidencia", "proyecto", "caso", "materia", "rasgo", "decision", "Retirado", "Patrón"]
 
 [[aristas]]
 clave = "confirmado_en"
@@ -53,6 +57,24 @@ clave = "reemplaza"
 
 [[aristas]]
 clave = "contradice"
+
+[[aristas]]
+clave = "ilustra"
+
+[[aristas]]
+clave = "discrepa"
+
+[[aristas]]
+clave = "en_materia"
+
+[[aristas]]
+clave = "presenta"
+
+[[aristas]]
+clave = "decide"
+
+[[aristas]]
+clave = "instancia"
 
 [[predicados]]
 nombre = "Estado"
@@ -74,15 +96,32 @@ nombre = "Forma"
 clave = "forma"
 dominio = ["principio", "decision", "preferencia", "antipatron"]
 
+[[predicados]]
+nombre = "ACiegas"
+clave = "a_ciegas"
+dominio = ["si", "no"]
+
 [layout]
-directorios = ["criterios", "evidencias", "proyectos"]
+directorios = ["criterios", "evidencias", "proyectos", "casos", "materias", "rasgos", "decisiones"]
 "#;
+
+/// Directorios del layout del esquema de captura, en el orden de su manifiesto.
+pub const DIRECTORIOS_CRITERIO: [&str; 7] = [
+    "criterios",
+    "evidencias",
+    "proyectos",
+    "casos",
+    "materias",
+    "rasgos",
+    "decisiones",
+];
 
 /// Reglas de `candidatos`: toda nota con su contexto y aristas bien tipadas.
 pub const INVARIANTES_CANDIDATOS: &str = r#"; Reglas de candidatos creadas por `universo init --git`.
-(regla :id "tipo-conocido" :mensaje "Cada nota es un criterio, una evidencia o un proyecto."
+(regla :id "tipo-conocido" :mensaje "Cada nota es un criterio, una evidencia, un proyecto, un caso, una materia, un rasgo o una decisión."
   (forall ((x N))
-    (or (Type x criterio) (Type x evidencia) (Type x proyecto))))
+    (or (Type x criterio) (Type x evidencia) (Type x proyecto)
+        (Type x caso) (Type x materia) (Type x rasgo) (Type x decision))))
 
 (regla :id "criterio-con-contexto" :mensaje "Todo criterio tiene estado, fecha, validación y al menos un proyecto donde se expresó."
   (forall ((x N))
@@ -100,14 +139,32 @@ pub const INVARIANTES_CANDIDATOS: &str = r#"; Reglas de candidatos creadas por `
              (or (al-menos 1 ((e E) (y N)) :guarda (Edge e x y apoya) (Type y criterio))
                  (al-menos 1 ((e E) (y N)) :guarda (Edge e x y objeta) (Type y criterio)))))))
 
-(regla :id "aristas-bien-tipadas" :mensaje "confirmado_en va de un criterio a un proyecto; apoya y objeta, de una evidencia a un criterio; en_proyecto, de una evidencia a un proyecto; reemplaza y contradice, entre criterios."
+(regla :id "aristas-bien-tipadas" :mensaje "confirmado_en va de un criterio a un proyecto; apoya y objeta, de una evidencia a un criterio; en_proyecto, de una evidencia o un caso a un proyecto; reemplaza y contradice, entre criterios."
   (and
     (forall ((e E) (x N) (y N)) :guarda (Edge e x y confirmado_en) (and (Type x criterio) (Type y proyecto)))
     (forall ((e E) (x N) (y N)) :guarda (Edge e x y apoya) (and (Type x evidencia) (Type y criterio)))
     (forall ((e E) (x N) (y N)) :guarda (Edge e x y objeta) (and (Type x evidencia) (Type y criterio)))
-    (forall ((e E) (x N) (y N)) :guarda (Edge e x y en_proyecto) (and (Type x evidencia) (Type y proyecto)))
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y en_proyecto) (and (or (Type x evidencia) (Type x caso)) (Type y proyecto)))
     (forall ((e E) (x N) (y N)) :guarda (Edge e x y reemplaza) (and (Type x criterio) (Type y criterio)))
     (forall ((e E) (x N) (y N)) :guarda (Edge e x y contradice) (and (Type x criterio) (Type y criterio)))))
+
+(regla :id "aristas-de-caso" :mensaje "ilustra y discrepa van de un caso a un criterio; en_materia, de un caso a una materia; presenta, de un caso a un rasgo; decide, de un caso a una decisión; instancia, de un rasgo a otro."
+  (and
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y ilustra) (and (Type x caso) (Type y criterio)))
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y discrepa) (and (Type x caso) (Type y criterio)))
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y en_materia) (and (Type x caso) (Type y materia)))
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y presenta) (and (Type x caso) (Type y rasgo)))
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y decide) (and (Type x caso) (Type y decision)))
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y instancia) (and (Type x rasgo) (Type y rasgo)))))
+
+(regla :id "caso-con-contexto" :mensaje "Todo caso tiene fecha, si se anotó a ciegas, un proyecto, una materia y una decisión."
+  (forall ((x N))
+    (=> (Type x caso)
+        (and (>= Fecha x 1900-01-01)
+             (or (ACiegas x si) (ACiegas x no))
+             (al-menos 1 ((e E) (y N)) :guarda (Edge e x y en_proyecto) (Type y proyecto))
+             (al-menos 1 ((e E) (y N)) :guarda (Edge e x y en_materia) (Type y materia))
+             (al-menos 1 ((e E) (y N)) :guarda (Edge e x y decide) (Type y decision))))))
 
 (regla :id "forma-de-criterio" :mensaje "Sólo un criterio tiene forma (principio, decisión, preferencia o antipatrón)."
   (forall ((x N))
@@ -117,9 +174,10 @@ pub const INVARIANTES_CANDIDATOS: &str = r#"; Reglas de candidatos creadas por `
 
 /// Reglas de `vigente`: las de candidatos y, además, confirmación en dos proyectos.
 pub const INVARIANTES_VIGENTE: &str = r#"; Reglas de vigente creadas por `universo init --git`.
-(regla :id "tipo-conocido" :mensaje "Cada nota es un criterio, una evidencia o un proyecto."
+(regla :id "tipo-conocido" :mensaje "Cada nota es un criterio, una evidencia, un proyecto, un caso, una materia, un rasgo o una decisión."
   (forall ((x N))
-    (or (Type x criterio) (Type x evidencia) (Type x proyecto))))
+    (or (Type x criterio) (Type x evidencia) (Type x proyecto)
+        (Type x caso) (Type x materia) (Type x rasgo) (Type x decision))))
 
 (regla :id "criterio-con-contexto" :mensaje "Todo criterio tiene estado, fecha, validación y al menos un proyecto donde se expresó."
   (forall ((x N))
@@ -137,14 +195,32 @@ pub const INVARIANTES_VIGENTE: &str = r#"; Reglas de vigente creadas por `univer
              (or (al-menos 1 ((e E) (y N)) :guarda (Edge e x y apoya) (Type y criterio))
                  (al-menos 1 ((e E) (y N)) :guarda (Edge e x y objeta) (Type y criterio)))))))
 
-(regla :id "aristas-bien-tipadas" :mensaje "confirmado_en va de un criterio a un proyecto; apoya y objeta, de una evidencia a un criterio; en_proyecto, de una evidencia a un proyecto; reemplaza y contradice, entre criterios."
+(regla :id "aristas-bien-tipadas" :mensaje "confirmado_en va de un criterio a un proyecto; apoya y objeta, de una evidencia a un criterio; en_proyecto, de una evidencia o un caso a un proyecto; reemplaza y contradice, entre criterios."
   (and
     (forall ((e E) (x N) (y N)) :guarda (Edge e x y confirmado_en) (and (Type x criterio) (Type y proyecto)))
     (forall ((e E) (x N) (y N)) :guarda (Edge e x y apoya) (and (Type x evidencia) (Type y criterio)))
     (forall ((e E) (x N) (y N)) :guarda (Edge e x y objeta) (and (Type x evidencia) (Type y criterio)))
-    (forall ((e E) (x N) (y N)) :guarda (Edge e x y en_proyecto) (and (Type x evidencia) (Type y proyecto)))
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y en_proyecto) (and (or (Type x evidencia) (Type x caso)) (Type y proyecto)))
     (forall ((e E) (x N) (y N)) :guarda (Edge e x y reemplaza) (and (Type x criterio) (Type y criterio)))
     (forall ((e E) (x N) (y N)) :guarda (Edge e x y contradice) (and (Type x criterio) (Type y criterio)))))
+
+(regla :id "aristas-de-caso" :mensaje "ilustra y discrepa van de un caso a un criterio; en_materia, de un caso a una materia; presenta, de un caso a un rasgo; decide, de un caso a una decisión; instancia, de un rasgo a otro."
+  (and
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y ilustra) (and (Type x caso) (Type y criterio)))
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y discrepa) (and (Type x caso) (Type y criterio)))
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y en_materia) (and (Type x caso) (Type y materia)))
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y presenta) (and (Type x caso) (Type y rasgo)))
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y decide) (and (Type x caso) (Type y decision)))
+    (forall ((e E) (x N) (y N)) :guarda (Edge e x y instancia) (and (Type x rasgo) (Type y rasgo)))))
+
+(regla :id "caso-con-contexto" :mensaje "Todo caso tiene fecha, si se anotó a ciegas, un proyecto, una materia y una decisión."
+  (forall ((x N))
+    (=> (Type x caso)
+        (and (>= Fecha x 1900-01-01)
+             (or (ACiegas x si) (ACiegas x no))
+             (al-menos 1 ((e E) (y N)) :guarda (Edge e x y en_proyecto) (Type y proyecto))
+             (al-menos 1 ((e E) (y N)) :guarda (Edge e x y en_materia) (Type y materia))
+             (al-menos 1 ((e E) (y N)) :guarda (Edge e x y decide) (Type y decision))))))
 
 (regla :id "forma-de-criterio" :mensaje "Sólo un criterio tiene forma (principio, decisión, preferencia o antipatrón)."
   (forall ((x N))
@@ -168,6 +244,32 @@ pub const INVARIANTES_VIGENTE: &str = r#"; Reglas de vigente creadas por `univer
   (forall ((e E) (x N) (y N)) :guarda (Edge e x y reemplaza)
     (=> (Estado x vigente) (Estado y retirado))))
 "#;
+
+/// Regla de entrada a `axiomas` (propuesta 16, M5), además de las de
+/// `vigente`: casos que lo ilustran en al menos dos materias distintas. Los
+/// casos viajan con la promoción (DP1), así que la regla se evalúa en el
+/// destino.
+pub const REGLA_AXIOMAS: &str = r#"
+(regla :id "axioma-en-dos-materias" :mensaje "Un axioma vigente lo ilustran casos de al menos dos materias distintas: promuévelo cuando tenga casos confirmados en otra materia."
+  (forall ((x N))
+    (=> (and (Type x criterio) (Estado x vigente))
+        (al-menos 2 ((m N)) :guarda (Type m materia)
+          (exists ((e1 E) (k N) (e2 E))
+            (and (Edge e1 k x ilustra) (Edge e2 k m en_materia)))))))
+"#;
+
+/// Las reglas de un universo `axiomas`: las de `vigente` más
+/// [`REGLA_AXIOMAS`].
+pub fn invariantes_axiomas() -> String {
+    format!(
+        "{}{REGLA_AXIOMAS}",
+        INVARIANTES_VIGENTE.replacen(
+            "; Reglas de vigente creadas por `universo init --git`.",
+            "; Reglas de axiomas (`universo plantilla axiomas`): las de vigente más la entrada por dos materias.",
+            1
+        )
+    )
+}
 
 /// Qué guardar y en qué contexto; la validación de los campos la hace quien
 /// la arma (ver [`linea_valida`], [`VALIDACIONES`] y los `MAX_*`).

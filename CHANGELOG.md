@@ -3,6 +3,42 @@
 Los cambios se agrupan por release. Desde `0.2.0`, el detalle de cada versión
 está en sus notas (`docs/release/`); aquí queda el resumen.
 
+## Sin publicar
+
+Mejora iterativa del criterio ([propuesta 16](docs/propuestas/16-mejora-iterativa.md)).
+Un repositorio de criterio anterior se actualiza al esquema de captura v2 con
+`universo plantilla manifiesto` y `universo plantilla <universo>`, aplicados
+con `manifiesto aplicar` y `reglas aplicar`.
+
+- Casos: `universo caso` y la herramienta MCP `capture_case` guardan una
+  situación con su materia, rasgos, decisión y si se anotó a ciegas; aristas
+  `ilustra` y `discrepa` hacia los criterios. Esquema de captura v2.
+- Escucha en dos velocidades: `universo escuchar` (hook `UserPromptSubmit`,
+  sin modelo) agrega el criterio aplicable; `universo analizar` (al quedar
+  inactiva la sesión y al cerrarla) deja propuestas en `.felix/cola/`.
+- `universo escuchar --indexar [--rehacer]` genera una vez, con un modelo, el
+  vocabulario de cada criterio (`.felix/vocabulario.json`); la escucha lo usa
+  sin llamar a un modelo, igual que una sección `## Cuándo aplica` de la nota.
+  `universo escuchar --config` imprime los hooks; Felix no los aplica.
+- `universo revisar`: revisión en lote por excepción, con tiempos;
+  `--axiomas`, de a uno.
+- `universo expediente` y la herramienta MCP `dossier`: lo que hay en contra
+  primero, luego a favor, el escrutinio (deductivo, por datos y, con
+  `--juez`, la opinión de un modelo) y las opciones. No escribe.
+- `universo inducir`: principios desde los casos a ciegas, con estabilidad
+  por submuestras, dominio por materia y proyecto, huecos, cierre de Horn,
+  candidatos a axioma con materia dejada fuera y falsación con casos
+  posteriores. `--encolar` deja las propuestas para `revisar`.
+- `universo plantilla` imprime las plantillas de reglas; `axiomas` añade la
+  regla `axioma-en-dos-materias` para un universo opcional.
+- `universo metricas` y `metrics` miden la escucha, el analizador y la
+  revisión.
+- Capítulos [08 — inducción](docs/08-induccion.md) y
+  [09 — epistemología](docs/09-epistemologia.md), y el banco de la teoría
+  plantada (`evaluation/teoria-plantada/`), con resultados e intervalos.
+- Brazo de inyección para la evaluación de criterio de uso, sin correr: la
+  vía rápida no recupera criterio en las tareas de la evaluación.
+
 ## 0.10.0 — 2026-11-29
 
 OKF v0.3: el motor lee y escribe bundles como pide la nueva versión del

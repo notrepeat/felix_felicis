@@ -274,8 +274,8 @@ fn anterior_a_d2(texto: &str) -> String {
         .map(|l| format!("{l}\n"))
         .collect::<String>()
         .replace(
-            "(Type x evidencia) (Type y proyecto)))\n",
-            "(Type x evidencia) (Type y proyecto)))))\n",
+            "(Type x caso)) (Type y proyecto)))\n",
+            "(Type x caso)) (Type y proyecto)))))\n",
         )
         .replace("; reemplaza y contradice, entre criterios.\"", ".\"");
     format!("{}\n", anterior.trim_end())

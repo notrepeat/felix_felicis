@@ -1,5 +1,6 @@
 //! Adaptador bundle OKF ↔ estructura del motor.
 
+pub mod analisis;
 pub mod bundle;
 pub mod busqueda;
 pub mod criterio;
@@ -7,9 +8,16 @@ pub mod delta;
 pub mod diferencia;
 pub mod documento;
 pub mod errores;
+pub mod escucha;
+pub mod expediente;
 pub mod explicacion_json;
+pub mod induccion;
+pub mod lectura_criterio;
+pub mod local;
 pub mod manifiesto_toml;
 pub mod metricas;
+pub mod raices;
+pub mod registro_caso;
 pub mod registro_criterio;
 pub mod serializar;
 pub mod transaccion;

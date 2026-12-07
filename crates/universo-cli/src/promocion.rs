@@ -202,6 +202,10 @@ struct Resumen {
     /// Relaciones entre criterios cuyo destino no está en el universo
     /// destino: no se copian (clave y nota del origen).
     relaciones_omitidas: Vec<(String, String)>,
+    /// Casos copiados con el criterio (ruta en el destino y si se creó).
+    casos: Vec<(String, bool)>,
+    /// Casos que no se copiaron porque el destino no tiene el esquema de casos.
+    casos_omitidos: Vec<String>,
     aplicado: bool,
 }
 
@@ -344,6 +348,8 @@ fn correr(s: &Solicitud) -> Result<Resultado, Fallo> {
         .map_err(|e| fallo(e.codigo()))?;
     let ed = vista_d.estructura();
     let mut proyectos = Vec::new();
+    let mut casos: Vec<(String, bool)> = Vec::new();
+    let mut casos_omitidos: Vec<String> = Vec::new();
     let mut sin_historial = Vec::new();
     let mut sin_sello = Vec::new();
     let mut relaciones_omitidas = Vec::new();
@@ -393,6 +399,24 @@ fn correr(s: &Solicitud) -> Result<Resultado, Fallo> {
                     None => relaciones_omitidas.push((clave.clone(), otra.clone())),
                 }
             }
+            // DP1 (propuesta 16): los casos del criterio viajan con él, si el
+            // destino tiene el esquema de casos; si no, se informan.
+            let grafo_o = universo_okf::lectura_criterio::leer(eo);
+            let mut copia = universo_okf::registro_caso::Copia::con_reservados(reservados);
+            let con_casos = universo_okf::registro_caso::esquema_faltante_caso(ed).is_empty();
+            for (ilustra, clave) in [(true, "ilustra"), (false, "discrepa")] {
+                for caso in grafo_o.casos_de(&nota, ilustra) {
+                    if con_casos {
+                        casos.push(universo_okf::registro_caso::copiar_caso(
+                            ed, caso, &nueva, clave, &mut copia,
+                        ));
+                    } else {
+                        casos_omitidos.push(caso.ruta.clone());
+                    }
+                }
+            }
+            crear.extend(copia.crear);
+            agregar.extend(copia.agregar);
             let delta = json!({"schema":"felix-delta-v2","create":crear,"update":[],"add":agregar,"remove":[]});
             let rutas = Rutas {
                 raiz: &bundle_d,
@@ -456,6 +480,8 @@ fn correr(s: &Solicitud) -> Result<Resultado, Fallo> {
                 destino_existia,
                 proyectos,
                 relaciones_omitidas,
+                casos,
+                casos_omitidos,
                 aplicado,
             }))
         }
@@ -490,6 +516,49 @@ fn correr(s: &Solicitud) -> Result<Resultado, Fallo> {
     }
 }
 
+/// Prueba deductiva del expediente (propuesta 16, M4): simula la promoción
+/// (sin escribir) contra las reglas del destino y dice qué decidirían.
+pub(super) fn prueba_destino(
+    nota: &str,
+    de: Option<&str>,
+    a: &str,
+    criterio: Option<PathBuf>,
+) -> Value {
+    let s = Solicitud {
+        nota: nota.to_string(),
+        de: de.map(str::to_string),
+        a: a.to_string(),
+        criterio,
+        ignorar_version: true,
+        autor: None,
+        motivo: None,
+        fecha: None,
+        dry_run: true,
+        formato: Formato::Json,
+    };
+    let (resultado, detalle) = match correr(&s) {
+        Ok(Resultado::Hecho(r)) => (
+            "admite".to_string(),
+            json!({"cases": r.casos.len(), "cases_not_copied": r.casos_omitidos,
+                   "relations_not_copied": r.relaciones_omitidas.len()}),
+        ),
+        Ok(Resultado::Rechazado { reglas, .. }) => (
+            format!(
+                "rechaza: {}",
+                reglas
+                    .iter()
+                    .filter_map(|r| r["rule_id"].as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            json!(reglas),
+        ),
+        Err(f) => (format!("no se pudo simular: {}", f.codigo), f.detalle),
+    };
+    json!({"test": format!("reglas de {a}"), "method": "deductivo",
+           "result": resultado, "detail": detalle})
+}
+
 pub(super) fn ejecutar(s: Solicitud, salida: &mut impl Write, error: &mut impl Write) -> i32 {
     let (payload, codigo) = match (correr(&s), s.formato) {
         (Ok(Resultado::Hecho(r)), Formato::Json) => (
@@ -503,6 +572,8 @@ pub(super) fn ejecutar(s: Solicitud, salida: &mut impl Write, error: &mut impl W
                        "not_logged": r.sin_historial, "not_sealed": r.sin_sello,
                        "projects": r.proyectos.iter().map(|(p, c)| json!({"path": p, "created": c})).collect::<Vec<_>>(),
                        "relations_not_copied": r.relaciones_omitidas.iter().map(|(k, n)| json!({"relation": k, "to": n})).collect::<Vec<_>>(),
+                       "cases": r.casos.iter().map(|(p, c)| json!({"path": p, "created": c})).collect::<Vec<_>>(),
+                       "cases_not_copied": r.casos_omitidos,
                        "errors": []})
             ),
             0,
@@ -527,6 +598,15 @@ pub(super) fn ejecutar(s: Solicitud, salida: &mut impl Write, error: &mut impl W
             for (clave, otra) in &r.relaciones_omitidas {
                 texto.push_str(&format!(
                     "relation not copied: {clave} -> {otra} (not in the destination universe)\n"
+                ));
+            }
+            for (p, creado) in &r.casos {
+                let estado = if *creado { "created" } else { "existing" };
+                texto.push_str(&format!("case: {p} ({estado})\n"));
+            }
+            for p in &r.casos_omitidos {
+                texto.push_str(&format!(
+                    "case not copied: {p} (the destination has no case schema)\n"
                 ));
             }
             for u in &r.sin_historial {

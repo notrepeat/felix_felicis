@@ -15,6 +15,10 @@ de grafos con check transaccional obligatorio ([05](05-evolucion.md)); el
 porqué de cada nodo se reifica como grafo chequeable
 ([07](07-memoria-documental.md)); y todo lo que la matemática **no**
 garantiza queda consolidado en un capítulo propio ([06](06-limites.md)).
+Dos capítulos tratan la subida: la inducción de principios desde lo
+almacenado, con garantías solo sobre lo observado ([08](08-induccion.md)),
+y lo que la epistemología dice de la curaduría que queda fuera de la
+matemática ([09](09-epistemologia.md)).
 
 ## Tabla de capítulos
 
@@ -27,6 +31,8 @@ garantiza queda consolidado en un capítulo propio ([06](06-limites.md)).
 | [05 — Evolución](05-evolucion.md) | ¿Cómo cambia el grafo sin quedar roto ni inconsistente? | Fundado para la semántica de operaciones; fundado con condiciones para la auto-reparación |
 | [06 — Límites](06-limites.md) | ¿Qué es exactamente lo que la matemática no garantiza? | — (es el veredicto negativo del proyecto) |
 | [07 — Memoria documental](07-memoria-documental.md) | ¿Por qué está cada nodo ahí, y cómo se audita ese porqué? | Fundado con condiciones |
+| [08 — Inducción](08-induccion.md) | ¿Cómo se suben principios más fundamentales desde lo almacenado? | Fundado con condiciones |
+| [09 — Epistemología](09-epistemologia.md) | ¿Qué dicen la filosofía y la psicología de la pericia sobre la curaduría que la matemática no cubre? | Orientación fundada, no garantía |
 
 ## Notación global
 

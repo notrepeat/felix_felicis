@@ -159,6 +159,7 @@ impl ServerHandler for Servidor {
         let mut definiciones = herramientas(!self.universos.is_empty(), self.escritura());
         if crate::metricas::activa() {
             definiciones.push(crate::metricas::definicion());
+            definiciones.push(crate::expediente::definicion());
         }
         let tools = a_tools(definiciones)?;
         Ok(ListToolsResult {
@@ -172,13 +173,18 @@ impl ServerHandler for Servidor {
         _: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let nombre = request.name.into_owned();
-        if nombre == "metrics" && crate::metricas::activa() {
+        if matches!(nombre.as_str(), "metrics" | "dossier") && crate::metricas::activa() {
             let argumentos: Map<String, Value> = request.arguments.unwrap_or_default();
             // Mismo límite de concurrencia que las demás herramientas.
-            let permit = turno(&self.ocupado, "metrics", None)?;
+            let permit = turno(&self.ocupado, &nombre, None)?;
+            let es_metrica = nombre == "metrics";
             let (value, error) = tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                crate::metricas::ejecutar(&argumentos)
+                if es_metrica {
+                    crate::metricas::ejecutar(&argumentos)
+                } else {
+                    crate::expediente::ejecutar(&argumentos)
+                }
             })
             .await
             .unwrap_or_else(|_| {
@@ -187,7 +193,7 @@ impl ServerHandler for Servidor {
                     true,
                 )
             });
-            crate::uso::anotar("metrics", None, !error);
+            crate::uso::anotar(&nombre, None, !error);
             let text = texto(&value)?;
             let mut result = if error {
                 CallToolResult::error(vec![ContentBlock::text(text)])

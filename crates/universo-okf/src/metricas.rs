@@ -60,12 +60,109 @@ pub fn medir_repositorio(
     }
     .ok_or_else(|| "fecha_invalida".to_string())?;
     let mut m = medir(&universos, &repo.raiz, hoy, estancada_dias);
+    m["mejora"] = mejora(&repo.raiz, hasta);
     let total = m["estancadas"]["notas"].as_array().map_or(0, Vec::len);
     m["estancadas"]["total"] = json!(total);
     if !incluir_rutas {
         m["estancadas"]["notas"] = json!([]);
     }
     Ok(m)
+}
+
+/// Métricas de la mejora iterativa (propuesta 16, M8), de los registros
+/// locales de `.felix/` hasta `hasta` (incluida): la escucha (silencios por
+/// sesión), el analizador (tokens y propuestas) y la revisión (precisión del
+/// analizador, principios por minuto de revisión y casos difíciles
+/// confirmados). Sólo conteos: los registros no guardan texto.
+pub fn mejora(raiz: &Path, hasta: Option<&str>) -> Value {
+    use crate::local;
+    let dentro = |v: &Value| match (hasta, v["fecha"].as_str()) {
+        (Some(h), Some(f)) => f <= h,
+        _ => true,
+    };
+    let n = |v: &Value, k: &str| v[k].as_u64().unwrap_or(0);
+    let razon = |a: u64, b: u64| (b > 0).then(|| ((a as f64 / b as f64) * 1000.0).round() / 1000.0);
+
+    let escucha: Vec<Value> = local::leer(raiz, local::ESCUCHA)
+        .into_iter()
+        .filter(dentro)
+        .collect();
+    let sesiones: BTreeSet<&str> = escucha
+        .iter()
+        .filter_map(|v| v["sesion"].as_str())
+        .collect();
+    let silencios = escucha
+        .iter()
+        .filter(|v| n(v, "coincidencias") == 0)
+        .count() as u64;
+    let ms_escucha: u64 = escucha.iter().map(|v| n(v, "ms")).sum();
+
+    let analisis: Vec<Value> = local::leer(raiz, local::ANALISIS)
+        .into_iter()
+        .filter(dentro)
+        .collect();
+    let suma = |k: &str| analisis.iter().map(|v| n(v, k)).sum::<u64>();
+    let propuestas = suma("propuestas");
+
+    let revision: Vec<Value> = local::leer(raiz, local::REVISION)
+        .into_iter()
+        .filter(dentro)
+        .collect();
+    let aceptada = |v: &Value| {
+        matches!(v["respuesta"].as_str(), Some("aceptar" | "editar")) && v["error"].is_null()
+    };
+    let rechazada = |v: &Value| v["respuesta"] == "rechazar";
+    let del_analizador = |v: &&Value| v["origen"] == "analizador";
+    let aceptadas_a = revision
+        .iter()
+        .filter(del_analizador)
+        .filter(|v| aceptada(v))
+        .count() as u64;
+    let rechazadas_a = revision
+        .iter()
+        .filter(del_analizador)
+        .filter(|v| rechazada(v))
+        .count() as u64;
+    let ms_revision: u64 = revision.iter().map(|v| n(v, "ms")).sum();
+    let minutos = ms_revision as f64 / 60_000.0;
+    let principios = revision
+        .iter()
+        .filter(|v| aceptada(v) && v["tipo"] == "candidata")
+        .count() as u64;
+    json!({
+        "escucha": {
+            "mensajes": escucha.len(),
+            "sesiones": sesiones.len(),
+            "silencios": silencios,
+            "silencios_por_sesion": razon(silencios, sesiones.len() as u64),
+            "ms_medio": razon(ms_escucha, escucha.len() as u64),
+        },
+        "analizador": {
+            "tramos": analisis.len(),
+            "propuestas": propuestas,
+            "invalidas": suma("invalidas"),
+            "copias_descartadas": suma("copias"),
+            "tokens_entrada": suma("tokens_entrada"),
+            "tokens_salida": suma("tokens_salida"),
+            "tokens_por_propuesta": razon(suma("tokens_entrada") + suma("tokens_salida"), propuestas),
+        },
+        "revision": {
+            "respuestas": revision.len(),
+            "aceptadas": revision.iter().filter(|v| aceptada(v)).count(),
+            "editadas": revision.iter().filter(|v| v["respuesta"] == "editar").count(),
+            "rechazadas": revision.iter().filter(|v| rechazada(v)).count(),
+            "precision_analizador": razon(aceptadas_a, aceptadas_a + rechazadas_a),
+            "minutos": (minutos * 100.0).round() / 100.0,
+            "principios": principios,
+            "principios_por_minuto": (minutos > 0.0)
+                .then(|| ((principios as f64 / minutos) * 100.0).round() / 100.0),
+            "dificiles_confirmados": revision
+                .iter()
+                .filter(|v| aceptada(v) && v["tipo"] == "dificil")
+                .count(),
+        },
+        "cola_pendiente": local::cola(raiz).len(),
+    })
 }
 
 pub fn dias(fecha: &str) -> Option<i64> {

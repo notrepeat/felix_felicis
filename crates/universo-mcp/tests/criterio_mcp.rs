@@ -152,7 +152,7 @@ fn repo_captura(dir: &Path) {
         ("vigente", INVARIANTES_VIGENTE),
     ] {
         let base = dir.join("u").join(universo);
-        for sub in ["criterios", "evidencias", "proyectos"] {
+        for sub in universo_okf::registro_criterio::DIRECTORIOS_CRITERIO {
             std::fs::create_dir_all(base.join("bundle").join(sub)).unwrap();
         }
         std::fs::write(base.join("manifest.toml"), MANIFIESTO_CRITERIO).unwrap();
@@ -235,7 +235,7 @@ fn con_criterio_las_herramientas_aceptan_universo_y_anuncian_la_captura() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|t| t["name"] != "metrics")
+        .filter(|t| t["name"] != "metrics" && t["name"] != "dossier")
     {
         assert!(
             t["inputSchema"]["properties"]["universe"].is_object(),
@@ -524,4 +524,101 @@ fn metrics_responde_las_metricas_del_repositorio() {
     assert_eq!(m["hasta"], "2026-11-19", "{m}");
     assert_eq!(r[2]["isError"], true, "{}", r[2]);
     assert_eq!(r[3]["isError"], true, "{}", r[3]);
+}
+
+/// Propuesta 16, M2: `capture_case` guarda un caso en candidatos, ligado al
+/// criterio que ilustra; no escribe en vigente.
+#[test]
+fn un_agente_guarda_un_caso_en_candidatos() {
+    let dir = tempfile::tempdir().unwrap();
+    repo_captura(dir.path());
+    let raiz = dir.path().to_str().unwrap();
+    let r = sesion(
+        &["--criterio", raiz],
+        &[
+            herramienta(
+                "capture",
+                json!({"schema":"felix-mcp-v1","text":"Reutilizar antes de crear",
+                "project":"Alfa","author":"prueba"}),
+            ),
+            herramienta(
+                "capture_case",
+                json!({"schema":"felix-mcp-v1","situation":"Piden un botón y ya hay uno casi igual",
+                "decision":"Reutilizar","project":"Alfa","subject":"Código",
+                "features":["Existe algo parecido","Cambio pequeño"],"blind":true,
+                "illustrates":["criterios/reutilizar-antes-de-crear"],"author":"prueba"}),
+            ),
+            herramienta(
+                "capture_case",
+                json!({"schema":"felix-mcp-v1","universe":"vigente","situation":"Otra",
+                "decision":"x","project":"Alfa","subject":"Código","author":"prueba"}),
+            ),
+            herramienta(
+                "capture_case",
+                json!({"schema":"felix-mcp-v1","situation":"Sin materia",
+                "decision":"x","project":"Alfa","author":"prueba"}),
+            ),
+        ],
+    );
+    let caso = &r[1]["structuredContent"];
+    assert_eq!(caso["status"], "applied", "{}", r[1]);
+    assert!(caso["note"].as_str().unwrap().starts_with("casos/caso-"));
+    assert_eq!(caso["subject"], "materias/materia-codigo");
+    assert_eq!(caso["features"].as_array().unwrap().len(), 2);
+    assert_eq!(r[2]["isError"], true, "{}", r[2]);
+    assert_eq!(r[3]["isError"], true, "{}", r[3]);
+}
+
+/// Propuesta 16, M3: `dossier` arma el expediente sólo con --criterio y con
+/// include_values; lo que está en contra va primero y nada se escribe.
+#[test]
+fn dossier_arma_el_expediente_sin_escribir() {
+    let dir = tempfile::tempdir().unwrap();
+    repo_captura(dir.path());
+    let raiz = dir.path().to_str().unwrap();
+    let r = sesion(
+        &["--criterio", raiz],
+        &[
+            herramienta(
+                "capture",
+                json!({"schema":"felix-mcp-v1","text":"Reutilizar antes de crear",
+                "project":"Alfa","author":"prueba"}),
+            ),
+            herramienta(
+                "capture_case",
+                json!({"schema":"felix-mcp-v1","situation":"Piden un botón y ya hay uno casi igual",
+                "decision":"Reutilizar","project":"Alfa","subject":"Código",
+                "illustrates":["criterios/reutilizar-antes-de-crear"],"author":"prueba"}),
+            ),
+            herramienta(
+                "dossier",
+                json!({"schema":"felix-mcp-v1","note":"criterios/reutilizar-antes-de-crear",
+                "include_values":true}),
+            ),
+            herramienta(
+                "dossier",
+                json!({"schema":"felix-mcp-v1","note":"criterios/reutilizar-antes-de-crear"}),
+            ),
+            herramienta(
+                "dossier",
+                json!({"schema":"felix-mcp-v1","note":"criterios/no-existe","include_values":true}),
+            ),
+        ],
+    );
+    let d = &r[2]["structuredContent"];
+    assert_eq!(d["status"], "ok", "{d}");
+    let e = &d["dossier"];
+    assert_eq!(e["proposal"]["to"], "vigente", "{e}");
+    assert_eq!(
+        e["for"]["illustrating_cases"].as_array().unwrap().len(),
+        1,
+        "{e}"
+    );
+    assert_eq!(e["scrutiny"][0]["method"], "datos", "{e}");
+    assert_eq!(r[3]["isError"], true, "sin include_values: {}", r[3]);
+    assert_eq!(
+        r[4]["structuredContent"]["code"], "note_not_found",
+        "{}",
+        r[4]
+    );
 }

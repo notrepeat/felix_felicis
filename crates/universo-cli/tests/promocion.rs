@@ -660,3 +660,55 @@ fn una_relacion_repetida_se_promueve_una_vez() {
     );
     ok(&universo_en(&repo, &["guard", "--universo", "vigente"]));
 }
+
+/// Propuesta 16, DP1: los casos que ilustran o contradicen el criterio se
+/// copian al destino con sus notas, que se comparten entre casos.
+#[test]
+fn los_casos_del_criterio_se_copian_al_promover() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo(dir.path());
+    candidata(&repo);
+    reforzar(&repo, "API pagos");
+    for (situacion, relacion) in [
+        ("Piden un botón y ya hay uno igual", "--ilustra"),
+        (
+            "Piden un formulario y el que hay es muy distinto",
+            "--discrepa",
+        ),
+    ] {
+        ok(&universo_en(
+            &repo,
+            &[
+                "caso",
+                situacion,
+                "--decision",
+                "reutilizar",
+                "--proyecto",
+                "Tienda web",
+                "--materia",
+                "Código",
+                "--rasgo",
+                "Existe algo parecido",
+                "--fecha",
+                "2026-11-19",
+                relacion,
+                NOTA,
+            ],
+        ));
+    }
+    let s = promover(&repo, &["--format", "json"]);
+    assert_eq!(s.codigo, 0, "{}{}", s.stdout, s.stderr);
+    let v: serde_json::Value = serde_json::from_str(&s.stdout).unwrap();
+    let casos = v["cases"].as_array().unwrap();
+    assert_eq!(casos.len(), 2, "{v}");
+    assert!(casos.iter().all(|c| c["created"] == true));
+    let texto = leer(&repo, "vigente", casos[0]["path"].as_str().unwrap());
+    assert!(texto.contains("type: caso"), "{texto}");
+    // La materia, la decisión y el rasgo se crearon una vez en el destino.
+    let materias = std::fs::read_dir(repo.join("universos/vigente/bundle/materias"))
+        .unwrap()
+        .filter(|e| e.as_ref().unwrap().file_name() != ".gitkeep")
+        .count();
+    assert_eq!(materias, 1);
+    ok(&universo_en(&repo, &["guard", "--universo", "vigente"]));
+}

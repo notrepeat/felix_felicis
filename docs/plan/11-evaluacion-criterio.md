@@ -172,6 +172,72 @@ Mediana de tres repeticiones, binario `release` 0.4.0 en el commit
    queda como trabajo aparte: propuesta en la
    [fase 12](12-apply-incremental.md).
 
+## Brazo de inyección (propuesta 16, M8)
+
+La [propuesta 16](../propuestas/16-mejora-iterativa.md) agrega una vía rápida
+de la escucha: el hook `UserPromptSubmit` corre `universo escuchar`, que busca
+sin modelo el criterio vigente que aplica al mensaje y lo agrega como
+contexto. El brazo D mide si eso sustituye a consultar el MCP.
+
+- **Brazo D, criterio inyectado.** El prompt de A más el contexto que
+  `universo escuchar --texto <escenario> --universo vigente` agrega sobre el
+  mismo repositorio ficticio. Un silencio deja el prompt de A. El texto
+  inyectado se calcula al armar el plan y queda dentro de él
+  (`criterio_uso/plan-inyeccion.json`, 16 tareas × 4 brazos × 3
+  repeticiones = 192 filas), con su propia semilla.
+- **Runner aparte.** `evaluation/run_criterio_inyeccion.py` reutiliza
+  `run_criterio_uso.py` sin cambiarlo: el plan publicado de esta fase y sus
+  huellas siguen valiendo.
+- **Regla de decisión,** fijada antes de correr: la inyección **ayuda** si
+  D − A pareada ≥ 0,15, su IC95 excluye el cero y la tasa de criterio citado
+  en control de D no supera la de A; **basta** si D − B pareada ≥ −0,05 (no
+  peor que el MCP).
+- **Recuperación sin LLM.** El plan informa en cuántas tareas con criterio la
+  escucha inyecta el que aplica, cuántos otros agrega y en cuántas de control
+  inyecta algo.
+
+**Hallazgo antes de correr (2026-12-06).** La escucha guardó silencio en las
+16 tareas: recupera 0 de 12 criterios y no inyecta nada en control. No es el
+umbral: con umbral 0,01, 7 de los 12 criterios comparten menos de dos raíces
+con su tarea y el mejor llega a 0,33, apenas sobre una tarea de control
+(0,29) que no debe recibir nada. Las tareas se escribieron a propósito sin
+nombrar el criterio, y el repositorio ficticio no tiene casos cuyos rasgos
+acerquen la tarea al criterio. Con esta recuperación D es A, así que las 192
+corridas no se justifican: queda pendiente mejorar la recuperación (casos con
+rasgos en el repositorio ficticio, o una búsqueda que no dependa de compartir
+palabras con el título) y volver a armar el plan. No se ajustó el umbral
+contra estos datos.
+
+**Recuperación con vocabulario (2026-12-07).** La vía rápida ahora suma, a
+título y casos, un **vocabulario** por criterio: de 10 a 15 mensajes donde
+aplica sin nombrarlo, que `universo escuchar --indexar` pide una vez a un
+modelo (Haiku) y guarda en `.felix/vocabulario.json`; al escuchar no se llama a
+ningún modelo. Un criterio aplica por vocabulario si su bolsa de raíces, con
+peso por rareza entre criterios, comparte al menos 4 raíces con el mensaje,
+cubre al menos el 60 % de su peso y supera 1,5 veces al siguiente. Se ajustó
+sólo con un banco de desarrollo independiente (`evaluation/escucha/`, 30
+criterios y 75 mensajes ficticios, `progreso.jsonl`): de recall 0,12 a entre
+0,54 y 0,62 según la generación del vocabulario, con 4–12 % de controles con
+inyección. La meta fijada (0,70 con controles ≤ 0,10) **no se alcanzó**: dos
+generaciones con el mismo prompt difieren en 0,08, y un prompt más rico dio
+0,52. Medido **una sola vez** en estas tareas, sin ajustar nada después:
+recupera **2 de 12** criterios (antes 0), sin criterios ajenos y sin inyectar
+nada en las 4 de control. El brazo D sigue siendo casi A; las 192 corridas
+siguen sin justificarse.
+
+**Embeddings locales (2026-12-07), descartados.** Con prototipos en Python
+sobre el mismo banco, sin tocar estas tareas: `potion-multilingual-128M`
+(estático) llega a recall 0,32 y `multilingual-e5-small` int8 a 0,50, ambos
+con 4–8 % de controles. Ordenan bien (e5 pone primero el criterio correcto en
+hasta 39 de 50 mensajes) pero no saben callar: los controles también tienen
+similitud alta. Un híbrido, donde las palabras deciden si algo aplica y e5
+elige cuál, da 0,68 con un vocabulario y 0,44 con otro (las palabras solas:
+0,54 y 0,52): lo que decide es qué vocabulario generó el modelo, no el método.
+Ningún enfoque local alcanza la meta de forma estable, y cualquiera con
+embeddings sumaría onnxruntime y ~135 MB de modelo a la instalación. La vía
+rápida queda con palabras y vocabulario; los casos implícitos quedan para la
+vía lenta y el MCP.
+
 ## Registro de evidencia
 
 | Fecha | Commit/PR | Evidencia | Resultado |
@@ -179,6 +245,9 @@ Mediana de tres repeticiones, binario `release` 0.4.0 en el commit
 | 2026-11-19 | — | Plan propuesto | Aprobado tal como se recomendó (E2 a E5) |
 | 2026-11-19 | — | Dataset, runner, prerregistro (`plan.json`, 144 filas) y benchmarks | Benchmarks publicados; guarda cuadrática corregida en el evaluador |
 | 2026-11-19 | `08caf1a` | 144 corridas con `claude-sonnet-5-5`, sin cortes ni filas sin respuesta ([informe](../../evaluation/criterio_uso_report.md)) | Adherencia A 28/36, B 36/36, C 36/36; cero criterio citado en control. Neutral por la regla: el IC95 de B − A toca el cero porque sólo 3 de 12 tareas separaron a los brazos. El MCP aporta sobre el prompt (B = C), a unas 3 veces más tokens |
+| 2026-12-06 | — | Brazo D (inyección, propuesta 16 M8): runner, tests y `plan-inyeccion.json` (192 filas) | Sin correr. La escucha recupera 0 de 12 criterios en estas tareas (16 silencios): con esta recuperación D es A. Pendiente mejorar la recuperación antes de gastar las 192 llamadas |
+| 2026-12-07 | `f390e41` | Vocabulario por criterio (`escuchar --indexar`, Haiku) ajustado en el banco `evaluation/escucha/` | Banco: recall 0,12 → 0,54–0,62, controles 0,04–0,12; meta 0,70 no alcanzada. Plan 11, medido una vez: 2 de 12 criterios, 0 en control. D sigue sin justificar las 192 corridas |
+| 2026-12-07 | — | Prototipos de embeddings locales (potion, e5-small) e híbrido palabras + e5, sólo en el banco | Embeddings 0,32–0,50; híbrido 0,68 o 0,44 según el vocabulario. No estable: se descartan y la vía rápida queda con palabras |
 
 ## Cómo correr
 
@@ -188,6 +257,10 @@ python3 evaluation/run_criterio_uso.py --agente guionizado
 # Con Claude (144 llamadas, requiere tu OK, E1):
 cargo build -j 2 -p universo-cli -p universo-mcp
 python3 evaluation/run_criterio_uso.py --agente claude
+# Brazo de inyección (propuesta 16, M8): plan y recuperación, sin LLM.
+python3 evaluation/run_criterio_inyeccion.py --agente guionizado --plan-only
+# Con Claude (192 llamadas, requiere tu OK, E1):
+python3 evaluation/run_criterio_inyeccion.py --agente claude
 # Benchmarks del repositorio:
 cargo build --release -j 2 -p universo-cli
 python3 evaluation/bench_criterio.py

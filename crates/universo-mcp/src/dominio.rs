@@ -33,7 +33,7 @@ pub struct UniversoMcp {
 
 /// Herramientas que escriben (fase 10, U6): sólo en universos con
 /// `escritura_agentes = true`.
-pub const ESCRITURA: [&str; 3] = ["capture", "reinforce", "object"];
+pub const ESCRITURA: [&str; 4] = ["capture", "reinforce", "object", "capture_case"];
 
 #[derive(Debug)]
 pub struct DomainError {
@@ -73,7 +73,7 @@ pub fn herramientas(multiverso: bool, escritura: bool) -> Vec<Value> {
 
 fn herramientas_de_escritura() -> Vec<Value> {
     use universo_okf::registro_criterio::{MAX_DETALLE, MAX_PROYECTO, MAX_TEXTO, VALIDACIONES};
-    ESCRITURA.into_iter().map(|name| {
+    let mut lista: Vec<Value> = ESCRITURA[..3].iter().copied().map(|name| {
         let mut properties = json!({
             "schema": {"type":"string","const":"felix-mcp-v1"},
             "project": {"type":"string","minLength":1,"maxLength":MAX_PROYECTO,"description":"Project where it was said or applied; created if missing."},
@@ -97,7 +97,38 @@ fn herramientas_de_escritura() -> Vec<Value> {
              })
         };
         json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},"annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}})
-    }).collect()
+    }).collect();
+    lista.push(herramienta_caso());
+    lista
+}
+
+/// `capture_case` (propuesta 16, M2): el mismo registro que `universo caso`.
+fn herramienta_caso() -> Value {
+    use universo_okf::{
+        registro_caso::{MAX_CAMPO, MAX_RASGO, MAX_RASGOS, MAX_SITUACION},
+        registro_criterio::MAX_PROYECTO,
+    };
+    let texto = |maximo: usize, descripcion: &str| json!({"type":"string","minLength":1,"maxLength":maximo,"description":descripcion});
+    let notas = |descripcion: &str| json!({"type":"array","maxItems":20,"items":{"type":"string","minLength":1,"maxLength":4096},"description":descripcion});
+    let properties = json!({
+        "schema": {"type":"string","const":"felix-mcp-v1"},
+        "situation": texto(MAX_SITUACION, "Paraphrase of the situation, not a transcript."),
+        "decision": texto(MAX_CAMPO, "What the owner decided, as a short reusable label."),
+        "project": texto(MAX_PROYECTO, "Project; created if missing."),
+        "subject": texto(MAX_PROYECTO, "Subject (materia): engineering, design, writing…; created if missing."),
+        "features": {"type":"array","maxItems":MAX_RASGOS,"items":{"type":"string","minLength":1,"maxLength":MAX_RASGO},"description":"Features of the situation, without naming the decision."},
+        "blind": {"type":"boolean","default":false,"description":"true only if the features were annotated without seeing the decision."},
+        "outcome": texto(MAX_CAMPO, "Result, if known."),
+        "why": texto(MAX_CAMPO, "The owner's reason, if given."),
+        "illustrates": notas("Criterio notes this case confirms."),
+        "contradicts": notas("Criterio notes this case contradicts."),
+        "author": {"type":"string","minLength":1,"maxLength":100,"description":"Agent name; recorded as agente:<author>."},
+        "reason": {"type":"string","minLength":1,"maxLength":500}
+    });
+    json!({"name":"capture_case",
+        "description":"Store a case: a situation with its features, the decision the owner took, and optionally the outcome and why; links it to the criteria it illustrates or contradicts. Paraphrase only: never copy the conversation. Writes the bundle (with CAS, recorded in the history); only universes with escritura_agentes.",
+        "inputSchema":{"type":"object","properties":properties,"required":["schema","situation","decision","project","subject","author"],"additionalProperties":false},
+        "annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}})
 }
 
 fn herramientas_de_consulta() -> Vec<Value> {
@@ -167,10 +198,28 @@ pub fn ejecutar(nombre: &str, args: Value, config: &ServerConfig) -> Result<Valu
             "author",
             "reason",
         ],
+        "capture_case" => &[
+            "schema",
+            "situation",
+            "decision",
+            "project",
+            "subject",
+            "features",
+            "blind",
+            "outcome",
+            "why",
+            "illustrates",
+            "contradicts",
+            "author",
+            "reason",
+        ],
         _ => return Err(protocolo()),
     };
     if object.keys().any(|key| !allowed.contains(&key.as_str())) {
         return Err(protocolo());
+    }
+    if nombre == "capture_case" {
+        return registrar_caso_mcp(object, config);
     }
     if ESCRITURA.contains(&nombre) {
         return registrar_mcp(nombre, object, config);
@@ -538,6 +587,94 @@ fn registrar_mcp(
             Ok(json!({"schema":"felix-mcp-v1","tool":nombre,
             "status":"similar","existing":f.detalle,"persisted":false}))
         }
+        Err(f) => Err(dominio(f.codigo)),
+    }
+}
+
+/// `capture_case`: el mismo registro que `universo caso`, con autor
+/// `agente:<author>`.
+fn registrar_caso_mcp(
+    object: &serde_json::Map<String, Value>,
+    config: &ServerConfig,
+) -> Result<Value, DomainError> {
+    use universo_okf::{
+        registro_caso::{PeticionCaso, registrar_caso, validar},
+        registro_criterio::{Rutas, Veredicto},
+        transaccion::historial::Procedencia,
+    };
+    let texto = |clave: &str, obligatorio: bool| -> Result<Option<String>, DomainError> {
+        match object.get(clave) {
+            None if !obligatorio => Ok(None),
+            Some(Value::String(v)) => Ok(Some(v.clone())),
+            _ => Err(protocolo()),
+        }
+    };
+    let lista = |clave: &str| -> Result<Vec<String>, DomainError> {
+        match object.get(clave) {
+            None => Ok(Vec::new()),
+            Some(Value::Array(items)) if items.len() <= 30 => items
+                .iter()
+                .map(|v| v.as_str().map(str::to_string).ok_or_else(protocolo))
+                .collect(),
+            _ => Err(protocolo()),
+        }
+    };
+    let a_ciegas = match object.get("blind") {
+        None => false,
+        Some(Value::Bool(b)) => *b,
+        _ => return Err(protocolo()),
+    };
+    let peticion = PeticionCaso {
+        situacion: texto("situation", true)?.unwrap_or_default(),
+        decision: texto("decision", true)?.unwrap_or_default(),
+        proyecto: texto("project", true)?.unwrap_or_default(),
+        materia: texto("subject", true)?.unwrap_or_default(),
+        rasgos: lista("features")?,
+        a_ciegas,
+        resultado: texto("outcome", false)?,
+        porque: texto("why", false)?,
+        ilustra: lista("illustrates")?,
+        discrepa: lista("contradicts")?,
+        fecha: None,
+    };
+    let autor = texto("author", true)?.unwrap_or_default();
+    if !validar(&peticion) || !universo_okf::registro_criterio::linea_valida(&autor, 100) {
+        return Err(protocolo());
+    }
+    let motivo = texto("reason", false)?.unwrap_or_else(|| {
+        format!("caso: {}", peticion.situacion.trim())
+            .chars()
+            .take(500)
+            .collect()
+    });
+    let procedencia = Procedencia {
+        autor: Some(format!("agente:{autor}")),
+        motivo: Some(motivo),
+    };
+    let rutas = Rutas {
+        raiz: &config.root,
+        manifiesto: &config.manifiesto,
+        invariantes: &config.invariantes,
+    };
+    match registrar_caso(&rutas, &peticion, None, &procedencia, false) {
+        Ok((
+            plan,
+            Veredicto::Admitido {
+                sellado,
+                registrado,
+                ..
+            },
+        )) => {
+            let v = &plan.vinculos;
+            Ok(
+                json!({"schema":"felix-mcp-v1","tool":"capture_case","status":"applied",
+                "note":plan.plan.nota,"project":v.proyecto.0,"subject":v.materia.0,
+                "decision":v.decision.0,"features":v.rasgos.iter().map(|(r, _)| r.clone()).collect::<Vec<_>>(),
+                "blind":peticion.a_ciegas,"logged":registrado,"sealed":sellado,"persisted":true}),
+            )
+        }
+        Ok((_, Veredicto::Rechazado { reglas, conflictos })) => Ok(json!({"schema":"felix-mcp-v1",
+            "tool":"capture_case","status":"reject","rules":reglas,"conflicts":conflictos,"persisted":false})),
         Err(f) => Err(dominio(f.codigo)),
     }
 }
