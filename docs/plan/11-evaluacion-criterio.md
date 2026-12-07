@@ -225,6 +225,19 @@ recupera **2 de 12** criterios (antes 0), sin criterios ajenos y sin inyectar
 nada en las 4 de control. El brazo D sigue siendo casi A; las 192 corridas
 siguen sin justificarse.
 
+**Embeddings locales (2026-12-07), descartados.** Con prototipos en Python
+sobre el mismo banco, sin tocar estas tareas: `potion-multilingual-128M`
+(estático) llega a recall 0,32 y `multilingual-e5-small` int8 a 0,50, ambos
+con 4–8 % de controles. Ordenan bien (e5 pone primero el criterio correcto en
+hasta 39 de 50 mensajes) pero no saben callar: los controles también tienen
+similitud alta. Un híbrido, donde las palabras deciden si algo aplica y e5
+elige cuál, da 0,68 con un vocabulario y 0,44 con otro (las palabras solas:
+0,54 y 0,52): lo que decide es qué vocabulario generó el modelo, no el método.
+Ningún enfoque local alcanza la meta de forma estable, y cualquiera con
+embeddings sumaría onnxruntime y ~135 MB de modelo a la instalación. La vía
+rápida queda con palabras y vocabulario; los casos implícitos quedan para la
+vía lenta y el MCP.
+
 ## Registro de evidencia
 
 | Fecha | Commit/PR | Evidencia | Resultado |
@@ -233,7 +246,8 @@ siguen sin justificarse.
 | 2026-11-19 | — | Dataset, runner, prerregistro (`plan.json`, 144 filas) y benchmarks | Benchmarks publicados; guarda cuadrática corregida en el evaluador |
 | 2026-11-19 | `08caf1a` | 144 corridas con `claude-sonnet-5-5`, sin cortes ni filas sin respuesta ([informe](../../evaluation/criterio_uso_report.md)) | Adherencia A 28/36, B 36/36, C 36/36; cero criterio citado en control. Neutral por la regla: el IC95 de B − A toca el cero porque sólo 3 de 12 tareas separaron a los brazos. El MCP aporta sobre el prompt (B = C), a unas 3 veces más tokens |
 | 2026-12-06 | — | Brazo D (inyección, propuesta 16 M8): runner, tests y `plan-inyeccion.json` (192 filas) | Sin correr. La escucha recupera 0 de 12 criterios en estas tareas (16 silencios): con esta recuperación D es A. Pendiente mejorar la recuperación antes de gastar las 192 llamadas |
-| 2026-12-07 | — | Vocabulario por criterio (`escuchar --indexar`, Haiku) ajustado en el banco `evaluation/escucha/` | Banco: recall 0,12 → 0,54–0,62, controles 0,04–0,12; meta 0,70 no alcanzada. Plan 11, medido una vez: 2 de 12 criterios, 0 en control. D sigue sin justificar las 192 corridas |
+| 2026-12-07 | `f390e41` | Vocabulario por criterio (`escuchar --indexar`, Haiku) ajustado en el banco `evaluation/escucha/` | Banco: recall 0,12 → 0,54–0,62, controles 0,04–0,12; meta 0,70 no alcanzada. Plan 11, medido una vez: 2 de 12 criterios, 0 en control. D sigue sin justificar las 192 corridas |
+| 2026-12-07 | — | Prototipos de embeddings locales (potion, e5-small) e híbrido palabras + e5, sólo en el banco | Embeddings 0,32–0,50; híbrido 0,68 o 0,44 según el vocabulario. No estable: se descartan y la vía rápida queda con palabras |
 
 ## Cómo correr
 

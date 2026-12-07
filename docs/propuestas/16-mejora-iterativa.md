@@ -509,8 +509,13 @@ Decisiones tomadas al implementar, sin cambiar DP1–DP5:
   alcanzó y el resultado varía 0,08 entre generaciones del vocabulario. En
   las tareas del plan 11, medido una vez: 2 de 12 (antes 0), nada en
   control. Coincidir por palabras tiene ese techo; pasarlo pide otra
-  representación (embeddings locales o un juez en el hook), que cambia la
-  promesa de la vía rápida y queda a decisión del dueño.
+  representación, que cambia la promesa de la vía rápida.
+- **Embeddings locales, probados y descartados.** `potion-multilingual-128M`
+  y `multilingual-e5-small` (int8) en el mismo banco: 0,32 y 0,50; ordenan
+  bien pero no separan los controles. El híbrido palabras + e5 dio 0,68 con un
+  vocabulario y 0,44 con otro: no es estable, y sumaría onnxruntime y ~135 MB
+  de modelo. Los casos implícitos quedan para la vía lenta y el MCP; un juez
+  con modelo en el hook queda como opción del dueño, con su costo por mensaje.
 
 ## Fuera de alcance
 
