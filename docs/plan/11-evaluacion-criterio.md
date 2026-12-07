@@ -208,6 +208,23 @@ rasgos en el repositorio ficticio, o una búsqueda que no dependa de compartir
 palabras con el título) y volver a armar el plan. No se ajustó el umbral
 contra estos datos.
 
+**Recuperación con vocabulario (2026-12-07).** La vía rápida ahora suma, a
+título y casos, un **vocabulario** por criterio: de 10 a 15 mensajes donde
+aplica sin nombrarlo, que `universo escuchar --indexar` pide una vez a un
+modelo (Haiku) y guarda en `.felix/vocabulario.json`; al escuchar no se llama a
+ningún modelo. Un criterio aplica por vocabulario si su bolsa de raíces, con
+peso por rareza entre criterios, comparte al menos 4 raíces con el mensaje,
+cubre al menos el 60 % de su peso y supera 1,5 veces al siguiente. Se ajustó
+sólo con un banco de desarrollo independiente (`evaluation/escucha/`, 30
+criterios y 75 mensajes ficticios, `progreso.jsonl`): de recall 0,12 a entre
+0,54 y 0,62 según la generación del vocabulario, con 4–12 % de controles con
+inyección. La meta fijada (0,70 con controles ≤ 0,10) **no se alcanzó**: dos
+generaciones con el mismo prompt difieren en 0,08, y un prompt más rico dio
+0,52. Medido **una sola vez** en estas tareas, sin ajustar nada después:
+recupera **2 de 12** criterios (antes 0), sin criterios ajenos y sin inyectar
+nada en las 4 de control. El brazo D sigue siendo casi A; las 192 corridas
+siguen sin justificarse.
+
 ## Registro de evidencia
 
 | Fecha | Commit/PR | Evidencia | Resultado |
@@ -216,6 +233,7 @@ contra estos datos.
 | 2026-11-19 | — | Dataset, runner, prerregistro (`plan.json`, 144 filas) y benchmarks | Benchmarks publicados; guarda cuadrática corregida en el evaluador |
 | 2026-11-19 | `08caf1a` | 144 corridas con `claude-sonnet-5-5`, sin cortes ni filas sin respuesta ([informe](../../evaluation/criterio_uso_report.md)) | Adherencia A 28/36, B 36/36, C 36/36; cero criterio citado en control. Neutral por la regla: el IC95 de B − A toca el cero porque sólo 3 de 12 tareas separaron a los brazos. El MCP aporta sobre el prompt (B = C), a unas 3 veces más tokens |
 | 2026-12-06 | — | Brazo D (inyección, propuesta 16 M8): runner, tests y `plan-inyeccion.json` (192 filas) | Sin correr. La escucha recupera 0 de 12 criterios en estas tareas (16 silencios): con esta recuperación D es A. Pendiente mejorar la recuperación antes de gastar las 192 llamadas |
+| 2026-12-07 | — | Vocabulario por criterio (`escuchar --indexar`, Haiku) ajustado en el banco `evaluation/escucha/` | Banco: recall 0,12 → 0,54–0,62, controles 0,04–0,12; meta 0,70 no alcanzada. Plan 11, medido una vez: 2 de 12 criterios, 0 en control. D sigue sin justificar las 192 corridas |
 
 ## Cómo correr
 

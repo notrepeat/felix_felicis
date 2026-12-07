@@ -215,3 +215,91 @@ fn texto_y_config() {
             .contains("analizar --hook")
     );
 }
+
+/// `--indexar` pide al modelo (un script falso) mensajes donde el criterio
+/// aplica sin nombrarlo, los guarda en `.felix/vocabulario.json` una sola vez,
+/// y con ellos `escuchar` encuentra una paráfrasis que antes no encontraba.
+#[cfg(unix)]
+#[test]
+fn indexar_guarda_vocabulario_una_vez_y_encuentra_parafrasis() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo(dir.path());
+    let parafrasis = "Necesito un modal de confirmación; mira primero la librería de UI";
+    let buscar = |entorno: &[(&str, &str)]| -> Value {
+        let s = ok(universo(
+            &repo,
+            &["escuchar", "--texto", parafrasis, "--format", "json"],
+            None,
+            entorno,
+        ));
+        serde_json::from_str(&s.stdout).unwrap()
+    };
+    assert_eq!(buscar(&[])["matches"].as_array().unwrap().len(), 0);
+
+    let respuesta = "1. Necesito un modal de confirmación, mira primero la librería de UI\n\
+        - Agrega un dropdown nuevo al formulario de alta\n\
+        * Haz un spinner para la carga del listado\n\
+        corto\n";
+    let envoltura = serde_json::json!({"result": respuesta}).to_string();
+    let llamadas = dir.path().join("llamadas.txt");
+    let script = dir.path().join("modelo.sh");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\ncat > /dev/null\necho x >> '{}'\nprintf '%s' '{}'\n",
+            llamadas.display(),
+            envoltura.replace('\'', "'\\''")
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let modelo = script.display().to_string();
+    let entorno = [("FELIX_ANALIZADOR", modelo.as_str())];
+
+    let s = ok(universo(
+        &repo,
+        &["escuchar", "--indexar", "--format", "json"],
+        None,
+        &entorno,
+    ));
+    let v: Value = serde_json::from_str(&s.stdout).unwrap();
+    assert_eq!(v["indexed"], 1, "{v}");
+    let guardado: Value = serde_json::from_str(
+        &std::fs::read_to_string(repo.join(".felix/vocabulario.json")).unwrap(),
+    )
+    .unwrap();
+    let lineas =
+        &guardado["criterios"]["Verificar si un componente existe antes de crearlo"]["lineas"];
+    assert_eq!(
+        lineas.as_array().unwrap().len(),
+        3,
+        "sin viñetas ni cortas: {lineas}"
+    );
+    assert_eq!(lineas[1], "Agrega un dropdown nuevo al formulario de alta");
+
+    // Una segunda vez no vuelve a llamar al modelo; con --rehacer, sí.
+    let s = ok(universo(
+        &repo,
+        &["escuchar", "--indexar", "--format", "json"],
+        None,
+        &entorno,
+    ));
+    let v: Value = serde_json::from_str(&s.stdout).unwrap();
+    assert_eq!(v["indexed"], 0, "{v}");
+    assert_eq!(v["skipped"], 1, "{v}");
+    ok(universo(
+        &repo,
+        &["escuchar", "--indexar", "--rehacer"],
+        None,
+        &entorno,
+    ));
+    assert_eq!(
+        std::fs::read_to_string(&llamadas).unwrap().lines().count(),
+        2
+    );
+
+    // Escuchar no llama al modelo: sólo lee el vocabulario guardado.
+    let v = buscar(&[("FELIX_ANALIZADOR", "/no/existe")]);
+    assert_eq!(v["matches"][0]["note"], NOTA, "{v}");
+}

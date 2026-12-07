@@ -16,6 +16,9 @@ con `manifiesto aplicar` y `reglas aplicar`.
 - Escucha en dos velocidades: `universo escuchar` (hook `UserPromptSubmit`,
   sin modelo) agrega el criterio aplicable; `universo analizar` (al quedar
   inactiva la sesión y al cerrarla) deja propuestas en `.felix/cola/`.
+- `universo escuchar --indexar [--rehacer]` genera una vez, con un modelo, el
+  vocabulario de cada criterio (`.felix/vocabulario.json`); la escucha lo usa
+  sin llamar a un modelo, igual que una sección `## Cuándo aplica` de la nota.
   `universo escuchar --config` imprime los hooks; Felix no los aplica.
 - `universo revisar`: revisión en lote por excepción, con tiempos;
   `--axiomas`, de a uno.

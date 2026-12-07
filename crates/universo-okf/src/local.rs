@@ -23,6 +23,9 @@ pub const REVISION: &str = "revision.jsonl";
 pub const COLA: &str = "cola";
 /// Marcas de avance del analizador, una por sesión.
 pub const MARCAS: &str = "marcas";
+/// Vocabulario de la vía rápida (`universo escuchar --indexar`): por título
+/// de criterio, situaciones típicas en que aplica. Se puede editar a mano.
+pub const VOCABULARIO: &str = "vocabulario.json";
 /// Tamaño máximo que se lee de un registro.
 const MAX_REGISTRO: u64 = 64 * 1024 * 1024;
 

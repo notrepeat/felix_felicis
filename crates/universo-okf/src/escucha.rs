@@ -1,17 +1,30 @@
 //! Vía rápida de la escucha (propuesta 16, M1): qué criterio aplica a un
 //! mensaje de la persona, sin llamar a un modelo.
 //!
-//! Coincidencia por raíces ([`crate::raices`]): la fracción de las raíces del
-//! título de un criterio (o de la situación y los rasgos de uno de sus casos)
-//! que aparecen en el mensaje. Un criterio aplica si su título o alguno de sus
-//! casos supera el umbral; si sólo calza el título y ningún caso, se informa
-//! **con reservas**: aplica por lo que dice, pero no hay una situación
-//! parecida que lo respalde. Se devuelven a lo más `max` criterios (DP4).
+//! Coincidencia por raíces ([`crate::raices`]): la fracción de las raíces de un
+//! texto del criterio que aparecen en el mensaje. Los textos son su título, la
+//! situación y los rasgos de cada caso que lo ilustra, y las líneas de su
+//! **vocabulario**: situaciones típicas en que aplica, de la sección
+//! `## Cuándo aplica` de la nota o del índice local que arma
+//! `universo escuchar --indexar` ([`crate::local::VOCABULARIO`]).
+//!
+//! Un criterio aplica si su título o uno de sus casos supera el umbral, o por
+//! vocabulario: todos sus textos forman una bolsa de raíces, cada raíz pesa
+//! según lo rara que es entre los criterios, y aplica si la bolsa cubre al
+//! menos `vocabulario_umbral` del peso del mensaje, con `vocabulario_minimo` raíces en
+//! común y `vocabulario_margen` veces el peso que cubre el siguiente criterio.
+//! Si ningún caso calza, se
+//! informa **con reservas**: aplica por lo que dice, pero no hay una situación
+//! guardada que lo respalde. Se devuelven a lo más `max` criterios (DP4).
 //!
 //! Lo que se inyecta es contexto para la sesión, no una orden: decide la
 //! persona (P3).
 use crate::{lectura_criterio::GrafoCriterio, raices::raices};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Vocabulario de cada criterio, por título: líneas con situaciones típicas en
+/// que aplica.
+pub type Vocabulario = BTreeMap<String, Vec<String>>;
 
 /// Umbral y tope de la vía rápida (DP4).
 #[derive(Clone, Copy, Debug)]
@@ -22,6 +35,15 @@ pub struct Opciones {
     pub max: usize,
     /// Raíces en común mínimas (salvo que el título tenga menos).
     pub minimo: usize,
+    /// Por vocabulario: raíces del mensaje mínimas en la bolsa del criterio.
+    pub vocabulario_minimo: usize,
+    /// Por vocabulario: fracción mínima del peso del mensaje que cubre la
+    /// bolsa del criterio.
+    pub vocabulario_umbral: f64,
+    /// Por vocabulario: cuántas veces el peso cubierto debe superar al del
+    /// criterio que le sigue; un mensaje que reparte su peso entre varios no
+    /// apunta a ninguno.
+    pub vocabulario_margen: f64,
 }
 
 impl Default for Opciones {
@@ -30,6 +52,9 @@ impl Default for Opciones {
             umbral: 0.6,
             max: 5,
             minimo: 2,
+            vocabulario_minimo: 4,
+            vocabulario_umbral: 0.6,
+            vocabulario_margen: 1.5,
         }
     }
 }
@@ -81,18 +106,50 @@ pub fn seccion(cuerpo: &str, titulo: &str) -> Option<String> {
     (!lineas.is_empty()).then(|| lineas.join(" "))
 }
 
+/// Las líneas de vocabulario de un criterio: su sección `## Cuándo aplica`
+/// (una situación por línea) y las del índice local.
+pub fn lineas_de(c: &crate::lectura_criterio::Criterio, vocabulario: &Vocabulario) -> Vec<String> {
+    let mut lineas: Vec<String> = seccion_lineas(&c.cuerpo, "Cuándo aplica");
+    lineas.extend(vocabulario.get(&c.titulo).cloned().unwrap_or_default());
+    lineas
+}
+
+/// Las líneas no vacías de la sección `## <titulo>`, sin viñetas.
+fn seccion_lineas(cuerpo: &str, titulo: &str) -> Vec<String> {
+    let marca = format!("## {titulo}");
+    let mut dentro = false;
+    let mut lineas = Vec::new();
+    for linea in cuerpo.lines() {
+        if linea.trim() == marca {
+            dentro = true;
+            continue;
+        }
+        if dentro && linea.starts_with("## ") {
+            break;
+        }
+        let l = linea.trim().trim_start_matches(['-', '*', '•']).trim();
+        if dentro && !l.is_empty() {
+            lineas.push(l.to_string());
+        }
+    }
+    lineas
+}
+
 /// Criterios de `universos` (nombre y grafo) que aplican a `mensaje`, del más
 /// al menos parecido. Los retirados no aplican.
 pub fn coincidencias(
     mensaje: &str,
     universos: &[(String, GrafoCriterio)],
+    vocabulario: &Vocabulario,
     op: Opciones,
 ) -> Vec<Aplicable> {
     let m = raices(mensaje);
     if m.is_empty() {
         return Vec::new();
     }
-    let mut salida: Vec<Aplicable> = Vec::new();
+    // Primera pasada: cada criterio con su coincidencia por título y por caso,
+    // y su bolsa de raíces (título, casos y vocabulario).
+    let mut todos = Vec::new();
     for (universo, g) in universos {
         for c in &g.criterios {
             if matches!(c.estado.as_deref(), Some("retirado" | "promovido")) {
@@ -100,38 +157,86 @@ pub fn coincidencias(
             }
             let titulo = fraccion(&m, &raices(&c.titulo), op.minimo);
             let casos = g.casos_de(&c.ruta, true);
-            let mejor_caso = casos
-                .iter()
-                .map(|k| {
-                    let texto = format!("{} {}", k.titulo, k.rasgos.join(" "));
-                    fraccion(&m, &raices(&texto), op.minimo)
-                })
-                .fold(0.0_f64, f64::max);
-            let caso_ok = mejor_caso >= op.umbral;
-            if titulo < op.umbral && !caso_ok {
-                continue;
-            }
-            let mut porque: Vec<String> = Vec::new();
+            let mut bolsa = raices(&c.titulo);
+            let mut mejor_caso = 0.0_f64;
             for k in &casos {
-                if let Some(p) = seccion(&k.cuerpo, "Porqué") {
-                    if !porque.contains(&p) {
-                        porque.push(p);
-                    }
+                let r = raices(&format!("{} {}", k.titulo, k.rasgos.join(" ")));
+                mejor_caso = mejor_caso.max(fraccion(&m, &r, op.minimo));
+                bolsa.extend(r);
+            }
+            for l in lineas_de(c, vocabulario) {
+                bolsa.extend(raices(&l));
+            }
+            todos.push((universo, g, c, casos, titulo, mejor_caso, bolsa));
+        }
+    }
+    // Rareza de cada raíz entre los criterios: una palabra que comparten
+    // muchos criterios dice poco de cuál aplica.
+    let mut df: BTreeMap<&str, usize> = BTreeMap::new();
+    for t in &todos {
+        for r in &t.6 {
+            *df.entry(r.as_str()).or_default() += 1;
+        }
+    }
+    let n = todos.len() as f64;
+    let idf = |r: &str| {
+        df.get(r)
+            .map_or(0.0, |d| ((n + 1.0) / (*d as f64 + 0.5)).ln())
+    };
+    let total: f64 = m.iter().map(|r| idf(r)).sum();
+    // Por vocabulario: el peso del mensaje que cubre la bolsa de cada criterio.
+    let masas: Vec<(usize, f64)> = todos
+        .iter()
+        .map(|t| {
+            let comunes: Vec<&String> = t.6.intersection(&m).collect();
+            (comunes.len(), comunes.iter().map(|r| idf(r)).sum())
+        })
+        .collect();
+    let segunda = |i: usize| {
+        masas
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, x)| x.1)
+            .fold(0.0_f64, f64::max)
+    };
+
+    let mut salida: Vec<Aplicable> = Vec::new();
+    for (i, (universo, g, c, casos, titulo, mejor_caso, _)) in todos.iter().enumerate() {
+        let caso_ok = *mejor_caso >= op.umbral;
+        let (comunes, masa) = masas[i];
+        let por_vocabulario = if total > 0.0
+            && comunes >= op.vocabulario_minimo
+            && masa >= op.vocabulario_margen * segunda(i)
+            && masa >= op.vocabulario_umbral * total
+        {
+            masa / total
+        } else {
+            0.0
+        };
+        if *titulo < op.umbral && !caso_ok && por_vocabulario < op.vocabulario_umbral {
+            continue;
+        }
+        let mut porque: Vec<String> = Vec::new();
+        for k in casos {
+            if let Some(p) = seccion(&k.cuerpo, "Porqué") {
+                if !porque.contains(&p) {
+                    porque.push(p);
                 }
             }
-            porque.truncate(2);
-            let materias: BTreeSet<String> = g.materias_de(&c.ruta);
-            salida.push(Aplicable {
-                universo: universo.clone(),
-                ruta: c.ruta.clone(),
-                titulo: c.titulo.clone(),
-                puntaje: titulo.max(mejor_caso),
-                reservas: !caso_ok,
-                porque,
-                proyectos: c.proyectos.clone(),
-                materias: materias.into_iter().collect(),
-            });
         }
+        porque.truncate(2);
+        let materias: BTreeSet<String> = g.materias_de(&c.ruta);
+        salida.push(Aplicable {
+            universo: (*universo).clone(),
+            ruta: c.ruta.clone(),
+            titulo: c.titulo.clone(),
+            puntaje: titulo.max(*mejor_caso).max(por_vocabulario),
+            reservas: !caso_ok,
+            porque,
+            proyectos: c.proyectos.clone(),
+            materias: materias.into_iter().collect(),
+        });
     }
     salida.sort_by(|a, b| {
         b.puntaje
@@ -226,6 +331,7 @@ mod tests {
         let a = coincidencias(
             "Necesito un botón; antes verifica si ya existe un componente parecido",
             &u,
+            &Vocabulario::new(),
             Opciones::default(),
         );
         assert_eq!(a.len(), 1, "{a:?}");
@@ -237,16 +343,49 @@ mod tests {
     }
 
     #[test]
+    fn el_vocabulario_encuentra_una_parafrasis_sin_palabras_del_titulo() {
+        let u = vec![("vigente".to_string(), grafo())];
+        let mensaje = "Escribe las instrucciones para los textos de cada pieza gráfica";
+        assert!(coincidencias(mensaje, &u, &Vocabulario::new(), Opciones::default()).is_empty());
+        let mut v = Vocabulario::new();
+        v.insert(
+            "Usar una sola familia tipográfica por pieza".into(),
+            vec!["Escribe instrucciones claras para los textos de una pieza gráfica".into()],
+        );
+        let a = coincidencias(mensaje, &u, &v, Opciones::default());
+        assert_eq!(a.len(), 1, "{a:?}");
+        assert_eq!(a[0].ruta, "criterios/tipografia");
+        assert!(a[0].reservas, "el vocabulario no es un caso: {a:?}");
+        // La sección `## Cuándo aplica` de la nota cuenta igual.
+        let mut g = grafo();
+        g.criterios[2].cuerpo = "x\n\n## Cuándo aplica\n\n- Escribe instrucciones claras para los textos de una pieza gráfica\n".into();
+        let u = vec![("vigente".to_string(), g)];
+        assert_eq!(
+            coincidencias(mensaje, &u, &Vocabulario::new(), Opciones::default()).len(),
+            1
+        );
+    }
+
+    #[test]
     fn sin_caso_parecido_va_con_reservas_y_lo_ajeno_no_aplica() {
         let u = vec![("vigente".to_string(), grafo())];
         let a = coincidencias(
             "Haz la verificación de que el componente existe antes de crear la pantalla",
             &u,
+            &Vocabulario::new(),
             Opciones::default(),
         );
         assert_eq!(a.len(), 1, "{a:?}");
         assert!(a[0].reservas);
-        assert!(coincidencias("¿Qué hora es en Tokio?", &u, Opciones::default()).is_empty());
+        assert!(
+            coincidencias(
+                "¿Qué hora es en Tokio?",
+                &u,
+                &Vocabulario::new(),
+                Opciones::default()
+            )
+            .is_empty()
+        );
         assert!(contexto(&[]).is_none());
     }
 }

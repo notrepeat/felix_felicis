@@ -9,6 +9,12 @@
 //! aplicaron, cuáles (rutas) y el tiempo, sin texto del mensaje; un mensaje
 //! sin coincidencias es un **silencio** para `universo metricas` (M8).
 //!
+//! `--indexar` arma el vocabulario de la vía rápida: por cada criterio
+//! consultado que aún no lo tiene, pide a un modelo (`FELIX_ANALIZADOR`, el
+//! mismo del analizador) situaciones típicas en que aplica y las guarda en
+//! `.felix/vocabulario.json`, local y editable. Corre una vez por criterio,
+//! nunca por mensaje: la escucha de cada mensaje sigue sin llamar a un modelo.
+//!
 //! `--texto <t>` prueba la coincidencia a mano, sin registrar. `--config`
 //! imprime el bloque de hooks para la configuración de Claude Code; Felix no lo
 //! aplica (fase 10, D4): lo aplica la persona.
@@ -21,13 +27,13 @@ use std::{
 };
 use universo_okf::{
     criterio::{RepoCriterio, buscar_hacia_arriba, repo_usuario},
-    escucha::{Opciones, coincidencias, contexto},
+    escucha::{Opciones, Vocabulario, coincidencias, contexto},
     lectura_criterio::{GrafoCriterio, grafos_de_repo},
     local,
     transaccion::historial::fecha_hoy,
 };
 
-pub(super) const USO: &str = "Uso:\n  universo escuchar [--criterio <dir>] [--umbral <0..1>] [--max <n>]   (hook UserPromptSubmit: JSON por stdin)\n  universo escuchar --texto <mensaje> [--criterio <dir>] [--universo <nombre>] [--umbral <0..1>] [--max <n>] [--format text|json]\n  universo escuchar --config [--criterio <dir>]\nVía rápida de la escucha: agrega a la sesión el criterio que aplica a cada mensaje, sin llamar a un modelo. Nunca bloquea el mensaje. --config imprime los hooks para la configuración de Claude Code (la persona los aplica). --universo consulta sólo ese universo (por defecto, los que no admiten escritura de agentes).\n";
+pub(super) const USO: &str = "Uso:\n  universo escuchar [--criterio <dir>] [--umbral <0..1>] [--max <n>]   (hook UserPromptSubmit: JSON por stdin)\n  universo escuchar --texto <mensaje> [--criterio <dir>] [--universo <nombre>] [--umbral <0..1>] [--max <n>] [--format text|json]\n  universo escuchar --config [--criterio <dir>]\n  universo escuchar --indexar [--rehacer] [--criterio <dir>] [--universo <nombre>] [--format text|json]\nVía rápida de la escucha: agrega a la sesión el criterio que aplica a cada mensaje, sin llamar a un modelo. Nunca bloquea el mensaje. --config imprime los hooks para la configuración de Claude Code (la persona los aplica). --universo consulta sólo ese universo (por defecto, los que no admiten escritura de agentes). --indexar pide a un modelo (FELIX_ANALIZADOR), una vez por criterio, situaciones típicas en que aplica y las guarda en .felix/vocabulario.json; --rehacer las vuelve a pedir.\n";
 
 /// Lo más que se lee del JSON del hook.
 const MAX_ENTRADA: u64 = 1024 * 1024;
@@ -37,6 +43,7 @@ enum Modo {
     Hook,
     Texto(String),
     Config,
+    Indexar { rehacer: bool },
 }
 
 pub(super) struct Solicitud {
@@ -59,11 +66,23 @@ pub(super) fn parsear(args: &[String]) -> Result<Solicitud, String> {
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
-        if arg == "--config" {
+        if arg == "--config" || arg == "--indexar" {
             if s.modo != Modo::Hook {
                 return Err(fail());
             }
-            s.modo = Modo::Config;
+            s.modo = if arg == "--config" {
+                Modo::Config
+            } else {
+                Modo::Indexar { rehacer: false }
+            };
+            i += 1;
+            continue;
+        }
+        if arg == "--rehacer" {
+            let Modo::Indexar { rehacer } = &mut s.modo else {
+                return Err(fail());
+            };
+            *rehacer = true;
             i += 1;
             continue;
         }
@@ -191,7 +210,12 @@ fn ejecutar_hook(s: &Solicitud, salida: &mut impl Write, error: &mut impl Write)
     let Some(repo) = repo(s.criterio.as_deref(), cwd.as_deref()) else {
         return 0;
     };
-    let aplicables = coincidencias(mensaje, &grafos(&repo, s.universo.as_deref()), s.opciones);
+    let aplicables = coincidencias(
+        mensaje,
+        &grafos(&repo, s.universo.as_deref()),
+        &vocabulario(&repo),
+        s.opciones,
+    );
     let ms = inicio.elapsed().as_millis() as u64;
     let registro = json!({
         "fecha": fecha_hoy(),
@@ -227,6 +251,7 @@ pub(super) fn ejecutar(s: Solicitud, salida: &mut impl Write, error: &mut impl W
                 1
             }
         }
+        Modo::Indexar { rehacer } => indexar(&s, *rehacer, salida, error),
         Modo::Texto(mensaje) => {
             let Some(repo) = repo(s.criterio.as_deref(), None) else {
                 let _ =
@@ -234,8 +259,12 @@ pub(super) fn ejecutar(s: Solicitud, salida: &mut impl Write, error: &mut impl W
                 return 1;
             };
             let inicio = Instant::now();
-            let aplicables =
-                coincidencias(mensaje, &grafos(&repo, s.universo.as_deref()), s.opciones);
+            let aplicables = coincidencias(
+                mensaje,
+                &grafos(&repo, s.universo.as_deref()),
+                &vocabulario(&repo),
+                s.opciones,
+            );
             let ms = inicio.elapsed().as_millis() as u64;
             let texto = match s.formato {
                 Formato::Json => format!(
@@ -258,4 +287,135 @@ pub(super) fn ejecutar(s: Solicitud, salida: &mut impl Write, error: &mut impl W
             }
         }
     }
+}
+
+/// El vocabulario guardado en `.felix/vocabulario.json`: por título, sus
+/// líneas. Vacío si no hay o no se puede leer.
+pub(super) fn vocabulario(repo: &RepoCriterio) -> Vocabulario {
+    let ruta = local::dir(&repo.raiz).join(local::VOCABULARIO);
+    let Ok(texto) = std::fs::read_to_string(ruta) else {
+        return Vocabulario::new();
+    };
+    let Ok(v) = serde_json::from_str::<Value>(&texto) else {
+        return Vocabulario::new();
+    };
+    v["criterios"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(titulo, e)| {
+            let lineas = e["lineas"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|l| l.as_str().map(str::to_string))
+                .collect();
+            (titulo.clone(), lineas)
+        })
+        .collect()
+}
+
+/// Pedido al modelo para el vocabulario de un criterio.
+const PEDIDO_VOCABULARIO: &str = "Eres parte de Felix, que guarda el criterio de una persona: reglas generales de cómo quiere que se trabaje. Te doy un criterio y, si los hay, casos donde se aplicó. Escribe entre 10 y 15 líneas; cada una es un mensaje breve y distinto que esa persona podría escribirle a un asistente (de código, diseño, escritura u operaciones) en una situación donde este criterio aplica, aunque el mensaje no nombre la regla. Mezcla pedidos de tareas concretas en que la regla decide cómo hacerlas y menciones del problema que la regla evita. Varía el vocabulario: sinónimos, palabras coloquiales y técnicas (también las habituales en inglés), herramientas, archivos y tareas típicas. Una línea por mensaje, en español, sin numerar ni explicar.";
+
+/// Las líneas útiles de la respuesta del modelo: sin viñetas ni números, sin
+/// repetir, a lo más 20.
+fn lineas_respuesta(texto: &str) -> Vec<String> {
+    let mut lineas: Vec<String> = Vec::new();
+    for l in texto.lines() {
+        let l = l
+            .trim()
+            .trim_start_matches(|c: char| c.is_ascii_digit() || "-*•.)".contains(c))
+            .trim()
+            .trim_matches('"')
+            .trim();
+        if (10..=300).contains(&l.chars().count()) && !lineas.iter().any(|x| x == l) {
+            lineas.push(l.to_string());
+        }
+    }
+    lineas.truncate(20);
+    lineas
+}
+
+/// `--indexar`: pide al modelo el vocabulario de cada criterio que no lo tiene
+/// (o de todos, con `--rehacer`) y lo guarda tras cada uno.
+fn indexar(s: &Solicitud, rehacer: bool, salida: &mut impl Write, error: &mut impl Write) -> i32 {
+    let Some(repo) = repo(s.criterio.as_deref(), None) else {
+        let _ = error.write_all(b"felix escuchar: no se encontro un repositorio de criterio\n");
+        return 1;
+    };
+    let ruta = local::dir(&repo.raiz).join(local::VOCABULARIO);
+    let mut doc: Value = std::fs::read_to_string(&ruta)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .filter(|v: &Value| v["criterios"].is_object())
+        .unwrap_or_else(|| json!({"version": 1, "criterios": {}}));
+    let (mut hechos, mut saltados, mut fallas) = (0usize, 0usize, Vec::new());
+    for (_, g) in grafos(&repo, s.universo.as_deref()) {
+        for c in &g.criterios {
+            if matches!(c.estado.as_deref(), Some("retirado" | "promovido")) {
+                continue;
+            }
+            if !rehacer && doc["criterios"].get(&c.titulo).is_some() {
+                saltados += 1;
+                continue;
+            }
+            let mut pedido = format!("{PEDIDO_VOCABULARIO}\n\nCriterio: {}\n", c.titulo);
+            for k in g.casos_de(&c.ruta, true) {
+                pedido.push_str(&format!("Caso: {}", k.titulo));
+                if !k.rasgos.is_empty() {
+                    pedido.push_str(&format!(" (rasgos: {})", k.rasgos.join(", ")));
+                }
+                pedido.push('\n');
+            }
+            let respuesta = super::analizar::correr_modelo(&pedido).map(|r| {
+                // `--output-format json` envuelve el texto en `result`.
+                let texto = serde_json::from_str::<Value>(&r)
+                    .ok()
+                    .and_then(|v| v["result"].as_str().map(str::to_string))
+                    .unwrap_or(r);
+                lineas_respuesta(&texto)
+            });
+            match respuesta {
+                Ok(lineas) if lineas.len() >= 3 => {
+                    doc["criterios"][&c.titulo] = json!({"lineas": lineas, "fecha": fecha_hoy()});
+                    hechos += 1;
+                    let texto = serde_json::to_string_pretty(&doc).unwrap_or_default();
+                    let escrito = local::subdir(&repo.raiz, ".")
+                        .and_then(|_| local::escribir_atomico(&ruta, &format!("{texto}\n")));
+                    if let Err(e) = escrito {
+                        let _ = writeln!(error, "felix escuchar: no se pudo guardar ({e})");
+                        return 1;
+                    }
+                }
+                Ok(_) => fallas.push(json!({"note": c.ruta, "error": "respuesta sin líneas"})),
+                Err(e) => fallas.push(json!({"note": c.ruta, "error": e})),
+            }
+        }
+    }
+    let texto = match s.formato {
+        Formato::Json => format!(
+            "{}\n",
+            json!({"schema_version":1,"command":"escuchar","indexed":hechos,
+                "skipped":saltados,"failed":fallas})
+        ),
+        Formato::Texto => {
+            let mut t = format!(
+                "vocabulario: {hechos} criterios indexados, {saltados} ya lo tenían, {} fallaron\n",
+                fallas.len()
+            );
+            for f in &fallas {
+                t.push_str(&format!(
+                    "  {}: {}\n",
+                    f["note"].as_str().unwrap_or_default(),
+                    f["error"].as_str().unwrap_or_default()
+                ));
+            }
+            t
+        }
+    };
+    if !escribir_salida(salida, error, texto.as_bytes(), "stdout") {
+        return 1;
+    }
+    i32::from(!fallas.is_empty() && hechos == 0)
 }

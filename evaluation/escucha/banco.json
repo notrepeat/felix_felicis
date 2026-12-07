@@ -1,0 +1,145 @@
+{
+  "schema": "felix-escucha-banco-v1",
+  "nota": "Banco ficticio de desarrollo para la vía rápida de la escucha (propuesta 16). No describe a ninguna persona ni proyecto real.",
+  "proyectos": ["Portal clientes", "App inventario", "Panel métricas", "Tienda online", "Sitio documentación"],
+  "criterios": [
+    {"id": "c01", "materia": "Código", "titulo": "Los endpoints que devuelven listas van paginados desde el primer día, aunque ahora haya pocos datos.", "proyectos": ["Portal clientes", "App inventario"], "casos": [
+      {"situacion": "El listado de productos del inventario empezó devolviendo cuarenta filas y al año tardaba doce segundos.", "decision": "Paginar con cursor y límite máximo de cien", "materia": "Código", "rasgos": ["listado sin límite", "crecimiento de datos"], "porque": "Añadir paginación después rompe a los clientes de la API"}
+    ]},
+    {"id": "c02", "materia": "Código", "titulo": "Los nombres de funciones describen la acción con un verbo claro, sin abreviaturas crípticas.", "proyectos": ["App inventario", "Panel métricas"], "casos": []},
+    {"id": "c03", "materia": "Código", "titulo": "Los errores se propagan con contexto; nunca se tragan en silencio con un catch vacío.", "proyectos": ["Portal clientes", "Tienda online"], "casos": [
+      {"situacion": "La sincronización de pedidos fallaba sin dejar rastro porque un bloque catch ignoraba la excepción.", "decision": "Relanzar el error añadiendo el id del pedido", "materia": "Código", "rasgos": ["excepción ignorada", "fallo invisible"], "porque": "Un fallo silencioso cuesta días de depuración"}
+    ]},
+    {"id": "c04", "materia": "Código", "titulo": "Cada corrección de bug llega con un test que reproduce el fallo antes del arreglo.", "proyectos": ["Tienda online", "App inventario"], "casos": [
+      {"situacion": "Un redondeo en el total del carrito volvió a fallar dos meses después de haberlo corregido.", "decision": "Escribir primero el test que falla y luego arreglar", "materia": "Código", "rasgos": ["bug reaparecido", "sin test de regresión"], "porque": "El test impide que el mismo bug vuelva"},
+      {"situacion": "Se arregló un desbordamiento en el contador de stock sin poder demostrar que el arreglo funcionaba.", "decision": "Añadir un caso de prueba con el valor límite", "materia": "Código", "rasgos": ["arreglo sin evidencia"], "porque": "Sin reproducción no sabemos si está arreglado"}
+    ]},
+    {"id": "c05", "materia": "Código", "titulo": "Las migraciones de base de datos deben ser reversibles y probarse también hacia atrás.", "proyectos": ["App inventario", "Portal clientes"], "casos": []},
+    {"id": "c06", "materia": "Código", "titulo": "Nada de secretos en el repositorio; las credenciales viven en variables de entorno.", "proyectos": ["Tienda online", "Portal clientes"], "casos": [
+      {"situacion": "Una clave del proveedor de correo quedó subida en un archivo de configuración del repositorio.", "decision": "Rotar la clave y leerla desde una variable de entorno", "materia": "Código", "rasgos": ["clave en el código", "repositorio compartido"], "porque": "Lo que entra en el historial no se borra del todo"}
+    ]},
+    {"id": "c07", "materia": "Código", "titulo": "Cada dependencia nueva se justifica; primero se intenta con la librería estándar.", "proyectos": ["Panel métricas", "Sitio documentación"], "casos": []},
+    {"id": "c08", "materia": "Código", "titulo": "Las fechas se guardan en UTC y solo se convierten a la zona horaria al mostrarlas.", "proyectos": ["Portal clientes", "Panel métricas"], "casos": [
+      {"situacion": "Los informes diarios duplicaban una hora de datos el día del cambio de horario.", "decision": "Almacenar en UTC y convertir en la capa de presentación", "materia": "Código", "rasgos": ["cambio de horario", "horas locales guardadas"], "porque": "La hora local es ambigua dos veces al año"}
+    ]},
+    {"id": "c09", "materia": "Código", "titulo": "Los commits son pequeños y cada uno deja el proyecto compilando.", "proyectos": ["App inventario", "Tienda online"], "casos": []},
+    {"id": "c10", "materia": "Código", "titulo": "Una función de más de cuarenta líneas se divide antes de añadirle lógica nueva.", "proyectos": ["Tienda online", "Panel métricas"], "casos": [
+      {"situacion": "Había que añadir un descuento por volumen a una función de cálculo de precios de doscientas líneas.", "decision": "Extraer primero tres funciones y luego añadir el descuento", "materia": "Código", "rasgos": ["función enorme", "lógica nueva pendiente"], "porque": "Meter más lógica en un bloque gigante lo vuelve intocable"}
+    ]},
+    {"id": "c11", "materia": "Código", "titulo": "Los feature flags se eliminan del código en cuanto la funcionalidad queda estable.", "proyectos": ["Portal clientes", "Tienda online"], "casos": []},
+    {"id": "c12", "materia": "Código", "titulo": "La entrada del usuario se valida en el servidor aunque el formulario ya la valide.", "proyectos": ["Portal clientes", "Tienda online"], "casos": [
+      {"situacion": "Alguien envió importes negativos llamando a la API directamente, saltándose la validación del navegador.", "decision": "Repetir todas las validaciones en el backend", "materia": "Código", "rasgos": ["validación solo en cliente", "API expuesta"], "porque": "El navegador está bajo control de quien lo usa"}
+    ]},
+    {"id": "c13", "materia": "Diseño", "titulo": "Todo texto cumple contraste AA como mínimo, incluidos placeholders y textos sobre imágenes.", "proyectos": ["Portal clientes", "Sitio documentación"], "casos": [
+      {"situacion": "El texto gris claro de ayuda en los campos apenas se leía en pantallas con poco brillo.", "decision": "Oscurecer el gris hasta pasar 4.5:1", "materia": "Diseño", "rasgos": ["texto gris claro", "legibilidad baja"], "porque": "Si no se lee, no existe"}
+    ]},
+    {"id": "c14", "materia": "Diseño", "titulo": "En móvil, botones y enlaces táctiles miden al menos 44 píxeles de alto.", "proyectos": ["App inventario", "Tienda online"], "casos": []},
+    {"id": "c15", "materia": "Diseño", "titulo": "Los estados vacíos explican qué falta y ofrecen la siguiente acción, nunca una pantalla en blanco.", "proyectos": ["Panel métricas", "Portal clientes"], "casos": [
+      {"situacion": "Los usuarios nuevos veían el panel sin gráficos y pensaban que la aplicación estaba rota.", "decision": "Mostrar un mensaje con un botón para conectar la primera fuente", "materia": "Diseño", "rasgos": ["pantalla sin datos", "primer uso"], "porque": "Un vacío sin explicación parece un error"}
+    ]},
+    {"id": "c16", "materia": "Diseño", "titulo": "Solo hay una acción primaria por pantalla; el resto se presentan como secundarias.", "proyectos": ["Tienda online", "Portal clientes"], "casos": []},
+    {"id": "c17", "materia": "Diseño", "titulo": "Los formularios muestran cada error junto a su campo, no en un aviso general arriba.", "proyectos": ["Portal clientes", "App inventario"], "casos": [
+      {"situacion": "En el alta de proveedores los usuarios no encontraban qué campo había fallado tras leer el aviso superior.", "decision": "Mover cada mensaje bajo su campo y enfocar el primero", "materia": "Diseño", "rasgos": ["formulario largo", "error genérico arriba"], "porque": "El error tiene que estar donde está la mirada"}
+    ]},
+    {"id": "c18", "materia": "Diseño", "titulo": "Se usan los tokens del sistema de diseño en vez de colores sueltos en hexadecimal.", "proyectos": ["Panel métricas", "Sitio documentación"], "casos": []},
+    {"id": "c19", "materia": "Escritura", "titulo": "Las notas de versión cuentan lo que cambia para el usuario, no detalles internos.", "proyectos": ["App inventario", "Sitio documentación"], "casos": [
+      {"situacion": "Las notas de la versión 2.0 enumeraban refactorizaciones y cambios de librerías que nadie fuera del equipo entendía.", "decision": "Reescribirlas por beneficios visibles y mover lo técnico al changelog interno", "materia": "Escritura", "rasgos": ["jerga interna", "público no técnico"], "porque": "Quien lee las notas quiere saber qué gana"}
+    ]},
+    {"id": "c20", "materia": "Escritura", "titulo": "Los mensajes de error dicen qué pasó y qué puede hacer la persona, sin culparla.", "proyectos": ["Portal clientes", "Tienda online"], "casos": [
+      {"situacion": "El pago rechazado mostraba 'Datos introducidos incorrectamente por el usuario'.", "decision": "Cambiarlo por qué falló y cómo reintentar", "materia": "Escritura", "rasgos": ["tono acusador", "sin salida"], "porque": "Culpar no ayuda a resolver"}
+    ]},
+    {"id": "c21", "materia": "Escritura", "titulo": "Los README empiezan explicando cómo instalar y ejecutar el proyecto en pocos pasos.", "proyectos": ["Sitio documentación", "App inventario"], "casos": []},
+    {"id": "c22", "materia": "Escritura", "titulo": "En toda la interfaz se tutea al usuario con tono cercano pero sin bromas.", "proyectos": ["Tienda online", "Portal clientes"], "casos": []},
+    {"id": "c23", "materia": "Escritura", "titulo": "Los mensajes de commit van en imperativo y explican el porqué del cambio.", "proyectos": ["App inventario", "Panel métricas"], "casos": []},
+    {"id": "c24", "materia": "Escritura", "titulo": "Cada decisión de arquitectura se registra en un documento breve con contexto y alternativas descartadas.", "proyectos": ["Panel métricas", "Sitio documentación"], "casos": []},
+    {"id": "c25", "materia": "Operaciones", "titulo": "No se despliega a producción los viernes por la tarde ni antes de un festivo.", "proyectos": ["Tienda online", "Portal clientes"], "casos": [
+      {"situacion": "Un despliegue del viernes a última hora rompió el cobro y nadie lo vio hasta el lunes.", "decision": "Congelar despliegues desde el viernes a mediodía", "materia": "Operaciones", "rasgos": ["fin de semana", "equipo reducido"], "porque": "Si algo falla, no hay quien lo arregle"}
+    ]},
+    {"id": "c26", "materia": "Operaciones", "titulo": "Una copia de seguridad solo cuenta si se ha probado restaurarla al menos una vez al mes.", "proyectos": ["App inventario", "Panel métricas"], "casos": [
+      {"situacion": "Al intentar recuperar la base de datos se descubrió que los volcados llevaban semanas corruptos.", "decision": "Programar una restauración de prueba mensual en un entorno aparte", "materia": "Operaciones", "rasgos": ["respaldo nunca probado", "pérdida de datos"], "porque": "Un respaldo sin restaurar es una suposición"}
+    ]},
+    {"id": "c27", "materia": "Operaciones", "titulo": "El relevo de guardia se hace por escrito, con incidentes abiertos y alertas pendientes.", "proyectos": ["Portal clientes", "Tienda online"], "casos": []},
+    {"id": "c28", "materia": "Operaciones", "titulo": "Toda alerta lleva un runbook enlazado con los primeros pasos a seguir.", "proyectos": ["Panel métricas", "App inventario"], "casos": []},
+    {"id": "c29", "materia": "Operaciones", "titulo": "Después de cada incidente se escribe un postmortem sin buscar culpables.", "proyectos": ["Portal clientes", "Tienda online"], "casos": [
+      {"situacion": "Tras la caída del portal, la reunión de revisión se centró en quién había tocado la configuración.", "decision": "Rehacer el análisis centrado en causas y acciones", "materia": "Operaciones", "rasgos": ["búsqueda de culpables", "caída del servicio"], "porque": "Si se castiga, se oculta la información"}
+    ]},
+    {"id": "c30", "materia": "Operaciones", "titulo": "Los cambios de infraestructura pasan por código revisado, nunca a mano en la consola.", "proyectos": ["App inventario", "Sitio documentación"], "casos": []}
+  ],
+  "mensajes": [
+    {"id": "m01", "texto": "Acuérdate de que el endpoint de pedidos tiene que ir paginado, aunque ahora devuelva pocas filas.", "criterio": "c01", "dificultad": "directa"},
+    {"id": "m02", "texto": "No metas el token de la API en el repositorio, ponlo en una variable de entorno.", "criterio": "c06", "dificultad": "directa"},
+    {"id": "m03", "texto": "Guarda las fechas de la tabla reservas en UTC y conviértelas a la zona horaria del cliente solo al mostrarlas.", "criterio": "c08", "dificultad": "directa"},
+    {"id": "m04", "texto": "Revisa el contraste del texto gris sobre el banner de inicio, creo que no llega a AA.", "criterio": "c13", "dificultad": "directa"},
+    {"id": "m05", "texto": "En la pantalla de checkout hay tres botones azules iguales; deja una sola acción primaria.", "criterio": "c16", "dificultad": "directa"},
+    {"id": "m06", "texto": "Las notas de versión de la 2.3 están llenas de detalles internos, reescríbelas pensando en el usuario.", "criterio": "c19", "dificultad": "directa"},
+    {"id": "m07", "texto": "¿Desplegamos a producción el viernes por la tarde? Yo diría que no, pero dime.", "criterio": "c25", "dificultad": "directa"},
+    {"id": "m08", "texto": "Esta alerta nueva de latencia no tiene runbook enlazado; añádeselo antes de activarla.", "criterio": "c28", "dificultad": "directa"},
+    {"id": "m09", "texto": "La migración que añade la columna estado tiene que ser reversible, prueba también el down.", "criterio": "c05", "dificultad": "directa"},
+    {"id": "m10", "texto": "Escribe el mensaje de commit en imperativo y explica el porqué, no solo el qué.", "criterio": "c23", "dificultad": "directa"},
+    {"id": "m11", "texto": "Ya está resuelto el incidente del pago duplicado. Toca el postmortem, y sin buscar culpables, ¿eh?", "criterio": "c29", "dificultad": "directa"},
+    {"id": "m12", "texto": "Cambia esos colores en hexadecimal sueltos del header por los tokens del sistema de diseño.", "criterio": "c18", "dificultad": "directa"},
+    {"id": "m13", "texto": "Renombra procDat y hndlr2, que nadie entiende qué hacen. Prefiero algo tipo calcularTotal que se lea solo.", "criterio": "c02", "dificultad": "parafrasis"},
+    {"id": "m14", "texto": "En sync.ts hay excepciones que se capturan y se ignoran; quiero que los fallos suban con información de dónde ocurrieron.", "criterio": "c03", "dificultad": "parafrasis"},
+    {"id": "m15", "texto": "Antes de tocar lo del descuento negativo, escribe primero una prueba que falle con ese caso.", "criterio": "c04", "dificultad": "parafrasis"},
+    {"id": "m16", "texto": "¿De verdad hace falta instalar lodash solo para un groupBy? Si el lenguaje ya lo resuelve, no quiero sumar más cosas al package.json.", "criterio": "c07", "dificultad": "parafrasis"},
+    {"id": "m17", "texto": "Parte este cambio en entregas chiquitas, que cada una se pueda construir sin romper nada.", "criterio": "c09", "dificultad": "parafrasis"},
+    {"id": "m18", "texto": "procesarFactura ya es kilométrica; antes de meterle el IVA reducido, trocéala.", "criterio": "c10", "dificultad": "parafrasis"},
+    {"id": "m19", "texto": "El interruptor nuevo_buscador lleva meses activado para todos; quita esa condición y el camino viejo.", "criterio": "c11", "dificultad": "parafrasis"},
+    {"id": "m20", "texto": "Que el backend compruebe otra vez el email y el importe, no me fío solo de lo que revise el navegador.", "criterio": "c12", "dificultad": "parafrasis"},
+    {"id": "m21", "texto": "En el teléfono los iconos de la barra inferior son minúsculos, cuesta acertarles con el dedo.", "criterio": "c14", "dificultad": "parafrasis"},
+    {"id": "m22", "texto": "Cuando alguien todavía no tiene facturas, la lista sale sin nada y ya. Que diga algo y le invite a crear la primera.", "criterio": "c15", "dificultad": "parafrasis"},
+    {"id": "m23", "texto": "Ese recuadro rojo encima del formulario que dice 'hay errores' no ayuda; cada aviso debería aparecer pegado a su input.", "criterio": "c17", "dificultad": "parafrasis"},
+    {"id": "m24", "texto": "El texto 'Operación inválida por fallo del usuario' suena a regaño; que cuente lo ocurrido y cómo solucionarlo.", "criterio": "c20", "dificultad": "parafrasis"},
+    {"id": "m25", "texto": "Quien abre el repo no sabe ni cómo levantarlo. Pon arriba del todo los pasos para arrancarlo en local.", "criterio": "c21", "dificultad": "parafrasis"},
+    {"id": "m26", "texto": "En la app mezclamos 'usted' y 'tú'. Háblale de tú a la gente en todas partes, cercano pero serio.", "criterio": "c22", "dificultad": "parafrasis"},
+    {"id": "m27", "texto": "Al final elegimos Postgres en vez de Mongo para inventario; deja apuntado por qué y qué otras opciones barajamos.", "criterio": "c24", "dificultad": "parafrasis"},
+    {"id": "m28", "texto": "Tenemos respaldos diarios pero nunca hemos intentado recuperar uno. ¿Cómo sabemos que sirven?", "criterio": "c26", "dificultad": "parafrasis"},
+    {"id": "m29", "texto": "Antes de pasarle el turno nocturno a otra persona, deja escrito qué incidencias siguen vivas y qué avisos nadie ha atendido.", "criterio": "c27", "dificultad": "parafrasis"},
+    {"id": "m30", "texto": "Alguien abrió un puerto del balanceador tocando directamente en el panel del proveedor; eso tiene que ir en Terraform con revisión.", "criterio": "c30", "dificultad": "parafrasis"},
+    {"id": "m31", "texto": "La alarma de disco lleno salta y nadie sabe qué hacer. Cada aviso debería traer instrucciones de qué revisar primero.", "criterio": "c28", "dificultad": "parafrasis"},
+    {"id": "m32", "texto": "El placeholder gris clarito casi no se lee sobre el fondo blanco, súbele la legibilidad.", "criterio": "c13", "dificultad": "parafrasis"},
+    {"id": "m33", "texto": "Añade un GET /facturas que liste las facturas del cliente logueado.", "criterio": "c01", "dificultad": "situacion"},
+    {"id": "m34", "texto": "Conecta el servicio de correo en config.py; ahora te paso la clave SMTP para que la pegues ahí.", "criterio": "c06", "dificultad": "situacion"},
+    {"id": "m35", "texto": "Añade un campo creado_en al modelo Pedido con la hora local del servidor de Madrid.", "criterio": "c08", "dificultad": "situacion"},
+    {"id": "m36", "texto": "Hay un bug: el carrito suma dos veces el envío cuando hay cupón. Arréglalo en cart_service.py.", "criterio": "c04", "dificultad": "situacion"},
+    {"id": "m37", "texto": "Crea la migración para quitar la columna telefono_fijo de la tabla clientes.", "criterio": "c05", "dificultad": "situacion"},
+    {"id": "m38", "texto": "Agrega al formulario de registro la comprobación de que la edad sea mayor de 18.", "criterio": "c12", "dificultad": "situacion"},
+    {"id": "m39", "texto": "En el script de importación tengo que convertir un CSV a JSON; instala alguna librería de npm que lo haga.", "criterio": "c07", "dificultad": "situacion"},
+    {"id": "m40", "texto": "El rediseño del carrito lleva un mes encendido para todos con if (flags.carritoV2). ¿Qué limpieza queda pendiente?", "criterio": "c11", "dificultad": "situacion"},
+    {"id": "m41", "texto": "Diseña la pantalla de 'Mis favoritos' para cuando el usuario entra por primera vez.", "criterio": "c15", "dificultad": "situacion"},
+    {"id": "m42", "texto": "Maqueta la confirmación de pedido con botones para pagar, guardar para después, compartir y volver.", "criterio": "c16", "dificultad": "situacion"},
+    {"id": "m43", "texto": "Haz la versión móvil de la barra de filtros con chips pequeñitos para que quepan todos en una línea.", "criterio": "c14", "dificultad": "situacion"},
+    {"id": "m44", "texto": "Pon el fondo de las tarjetas de aviso en #FFE8E0 y el borde en #E85A3C.", "criterio": "c18", "dificultad": "situacion"},
+    {"id": "m45", "texto": "Prepara el texto de la versión 1.8 a partir de estos commits: refactor del ORM, nuevo filtro por fecha, arreglo del logout.", "criterio": "c19", "dificultad": "situacion"},
+    {"id": "m46", "texto": "Cuando falla la subida de un archivo ahora sale 'Error 500'. Cambia ese texto.", "criterio": "c20", "dificultad": "situacion"},
+    {"id": "m47", "texto": "Son las cinco del viernes y ya está listo el cambio del cobro; súbelo a prod que me voy.", "criterio": "c25", "dificultad": "situacion"},
+    {"id": "m48", "texto": "Ya tenemos el pg_dump nocturno de inventario funcionando desde marzo, ¿con eso estamos cubiertos?", "criterio": "c26", "dificultad": "situacion"},
+    {"id": "m49", "texto": "Ayer el portal estuvo caído dos horas por el certificado caducado. Ya funciona, ¿qué hacemos ahora?", "criterio": "c29", "dificultad": "situacion"},
+    {"id": "m50", "texto": "Hoy a las 18:00 acabo mi semana de soporte y entra Marta. ¿Qué le dejo preparado?", "criterio": "c27", "dificultad": "situacion"},
+    {"id": "m51", "texto": "¿Cómo pagino un PDF largo con la librería de reportes para que cada sección empiece en hoja nueva?", "criterio": null, "dificultad": "control"},
+    {"id": "m52", "texto": "Cambia el nombre del proyecto en el package.json de 'portal' a 'portal-clientes'.", "criterio": null, "dificultad": "control"},
+    {"id": "m53", "texto": "Sube el contraste de la foto de portada, se ve muy lavada.", "criterio": null, "dificultad": "control"},
+    {"id": "m54", "texto": "¿Qué zona horaria tiene configurada mi portátil? El reloj va una hora adelantado.", "criterio": null, "dificultad": "control"},
+    {"id": "m55", "texto": "¿Me resumes en tres puntos las notas de la reunión de ayer?", "criterio": null, "dificultad": "control"},
+    {"id": "m56", "texto": "Mueve el botón de cerrar sesión al menú del avatar.", "criterio": null, "dificultad": "control"},
+    {"id": "m57", "texto": "Añade la variable de entorno LOG_LEVEL=debug en el docker-compose de desarrollo.", "criterio": null, "dificultad": "control"},
+    {"id": "m58", "texto": "¿Qué diferencia hay entre una copia superficial y una copia profunda de un objeto en JavaScript?", "criterio": null, "dificultad": "control"},
+    {"id": "m59", "texto": "La guardia del router no deja entrar a /admin aunque el usuario es administrador; revisa auth.guard.ts.", "criterio": null, "dificultad": "control"},
+    {"id": "m60", "texto": "Escribe un test unitario para formatearMoneda que cubra euros y dólares.", "criterio": null, "dificultad": "control"},
+    {"id": "m61", "texto": "El viernes por la tarde tenemos la demo con el cliente; prepárame un guion de diez minutos.", "criterio": null, "dificultad": "control"},
+    {"id": "m62", "texto": "Lista los commits de la última semana que tocaron la carpeta de pagos.", "criterio": null, "dificultad": "control"},
+    {"id": "m63", "texto": "¿Cuántos píxeles de ancho tiene la imagen de cabecera que me pasaste?", "criterio": null, "dificultad": "control"},
+    {"id": "m64", "texto": "Explícame qué hace la migración 0042 que escribió el otro equipo, no la entiendo.", "criterio": null, "dificultad": "control"},
+    {"id": "m65", "texto": "El formulario de contacto, ¿a qué correo llegan los envíos ahora mismo?", "criterio": null, "dificultad": "control"},
+    {"id": "m66", "texto": "Revisa la ortografía del documento de bienvenida para nuevos empleados.", "criterio": null, "dificultad": "control"},
+    {"id": "m67", "texto": "¿Cómo va el despliegue de esta mañana? ¿Ya terminó?", "criterio": null, "dificultad": "control"},
+    {"id": "m68", "texto": "Busca en el código dónde se llama a la función calcularImpuestos.", "criterio": null, "dificultad": "control"},
+    {"id": "m69", "texto": "Convierte este diagrama de la arquitectura a Mermaid para pegarlo en la wiki.", "criterio": null, "dificultad": "control"},
+    {"id": "m70", "texto": "Actualiza la versión de Node del proyecto de la 18 a la 20 en el .nvmrc.", "criterio": null, "dificultad": "control"},
+    {"id": "m71", "texto": "Ponle un diálogo de confirmación al botón de eliminar cuenta.", "criterio": null, "dificultad": "control"},
+    {"id": "m72", "texto": "Gracias, con eso me vale por hoy.", "criterio": null, "dificultad": "control"},
+    {"id": "m73", "texto": "¿Qué atajo de teclado era para dividir la terminal en dos?", "criterio": null, "dificultad": "control"},
+    {"id": "m74", "texto": "¿Me recomiendas un podcast de diseño para el trayecto al trabajo?", "criterio": null, "dificultad": "control"},
+    {"id": "m75", "texto": "Ordena alfabéticamente esta lista de países: Perú, Chile, Argentina, México.", "criterio": null, "dificultad": "control"}
+  ]
+}

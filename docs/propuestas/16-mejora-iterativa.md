@@ -497,6 +497,20 @@ Decisiones tomadas al implementar, sin cambiar DP1–DP5:
   las 16. No es cuestión de umbral, y no se ajustó contra esos datos. Las 192
   corridas con Claude no se justifican hasta mejorar la recuperación
   ([plan 11](../plan/11-evaluacion-criterio.md)).
+- **Vocabulario de la vía rápida, local y generado una vez.** Para encontrar
+  un criterio sin que el mensaje repita sus palabras, `universo escuchar
+  --indexar` pide a un modelo (`FELIX_ANALIZADOR`, por omisión Haiku) mensajes
+  típicos donde aplica y los guarda en `.felix/vocabulario.json`, fuera de los
+  universos: los agentes no escriben en `vigente`, y el índice se rehace con
+  `--rehacer`. También cuenta una sección `## Cuándo aplica` de la nota. Al
+  escuchar no hay llamada a un modelo. Ajustado sólo con el banco de
+  desarrollo `evaluation/escucha/` (`run_escucha_banco.py`): recall de 0,12 a
+  0,54–0,62 con 4–12 % de controles con inyección; la meta de 0,70 no se
+  alcanzó y el resultado varía 0,08 entre generaciones del vocabulario. En
+  las tareas del plan 11, medido una vez: 2 de 12 (antes 0), nada en
+  control. Coincidir por palabras tiene ese techo; pasarlo pide otra
+  representación (embeddings locales o un juez en el hook), que cambia la
+  promesa de la vía rápida y queda a decisión del dueño.
 
 ## Fuera de alcance
 
