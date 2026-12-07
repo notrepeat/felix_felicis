@@ -91,6 +91,10 @@ struct LayoutToml {
     ignorados: Vec<String>,
     #[serde(default)]
     parent_key: Option<String>,
+    #[serde(default)]
+    titulo_opcional: bool,
+    #[serde(default)]
+    aristas_como_rutas: bool,
 }
 
 impl From<ManifiestoToml> for Manifiesto {
@@ -141,6 +145,8 @@ impl From<ManifiestoToml> for Manifiesto {
                 sin_iota: m.layout.sin_iota,
                 ignorados: m.layout.ignorados,
                 parent_key: m.layout.parent_key,
+                titulo_opcional: m.layout.titulo_opcional,
+                aristas_como_rutas: m.layout.aristas_como_rutas,
             },
         }
     }

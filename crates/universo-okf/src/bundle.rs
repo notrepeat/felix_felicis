@@ -94,6 +94,80 @@ pub fn okf_version_declarada(raiz: &Path) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
+/// Resuelve una ruta OKF v0.3 a un concepto (§6) desde la nota `desde`:
+/// con `/` inicial, desde la raíz del bundle; si no, desde el directorio de
+/// la nota. `None` si sale de la raíz o no es un path válido.
+fn resolver_ruta_okf(desde: &BundlePath, ruta: &str) -> Option<BundlePath> {
+    let sin_extension = ruta.strip_suffix(".md")?;
+    let mut partes: Vec<&str> = Vec::new();
+    let relativa = match sin_extension.strip_prefix('/') {
+        Some(absoluta) => absoluta,
+        None => {
+            let actual = desde.como_str();
+            if let Some((directorio, _)) = actual.rsplit_once('/') {
+                partes.extend(directorio.split('/'));
+            }
+            sin_extension
+        }
+    };
+    for segmento in relativa.split('/') {
+        match segmento {
+            "" | "." => {}
+            ".." => {
+                partes.pop()?;
+            }
+            otro => partes.push(otro),
+        }
+    }
+    BundlePath::nuevo(&partes.join("/")).ok()
+}
+
+/// Claves de frontmatter que define OKF v0.3 (§4.1, §5, §8.1, §10), además de
+/// `type` y `title`, que el motor ya trata como estructurales.
+pub const CLAVES_OKF: [&str; 17] = [
+    "description",
+    "resource",
+    "tags",
+    "sources",
+    "usage_window",
+    "generated",
+    "verified",
+    "status",
+    "superseded_by",
+    "stale_after",
+    "computation",
+    "parameters",
+    "runtime",
+    "executor",
+    "attester",
+    "okf_version",
+    "license",
+];
+
+/// Claves del manifiesto (aristas, predicados, clave de padre o de retirado)
+/// que coinciden con una que define OKF v0.3: un consumidor OKF las leerá con
+/// el significado de la especificación. Las claves propias nuevas deberían
+/// llevar el prefijo `x-` (§4.1), que las versiones futuras no usarán.
+pub fn claves_que_define_okf(manifiesto: &Manifiesto) -> Vec<String> {
+    let mut claves: Vec<&str> = manifiesto
+        .aristas
+        .iter()
+        .map(|a| a.clave.as_str())
+        .chain(manifiesto.predicados.iter().map(|p| p.clave.as_str()))
+        .chain(manifiesto.layout.parent_key.as_deref())
+        .chain(
+            manifiesto
+                .retirado_en_disco
+                .as_ref()
+                .map(|(c, _)| c.as_str()),
+        )
+        .filter(|c| CLAVES_OKF.contains(c))
+        .collect();
+    claves.sort_unstable();
+    claves.dedup();
+    claves.into_iter().map(String::from).collect()
+}
+
 /// Versiones de OKF que este motor sabe leer.
 pub const VERSIONES_OKF_CONOCIDAS: [&str; 3] = ["0.1", "0.2", "0.3"];
 
@@ -617,16 +691,23 @@ fn parsear_bundle_avisando(
         };
 
         let entrada_title = documento.entradas.iter().find(|e| e.clave == "title");
-        let Some(entrada_title) = entrada_title else {
-            errores.push(error(
-                Some(&path_str),
-                None,
-                Regla::TitleAusente,
-                "falta la entrada title",
-            ));
-            continue;
+        let etiqueta = match entrada_title {
+            Some(entrada_title) => Etiqueta::nuevo(&entrada_title.valor_escalar()),
+            // OKF v0.3 §4.1: con `titulo_opcional`, el título es el nombre
+            // del archivo, como sugiere la especificación.
+            None if estructura.manifiesto().layout.titulo_opcional => {
+                Etiqueta::nuevo(archivo.path.stem())
+            }
+            None => {
+                errores.push(error(
+                    Some(&path_str),
+                    None,
+                    Regla::TitleAusente,
+                    "falta la entrada title",
+                ));
+                continue;
+            }
         };
-        let etiqueta = Etiqueta::nuevo(&entrada_title.valor_escalar());
 
         let padre_frontmatter = if let Some(clave) = parent_key.as_deref() {
             let mut entradas_padre = documento.entradas.iter().filter(|e| e.clave == clave);
@@ -831,6 +912,35 @@ fn parsear_bundle_avisando(
             };
 
             for (slug, etiqueta) in objetivos {
+                // OKF v0.3 §6: una ruta se resuelve desde la raíz (con `/`) o
+                // desde el directorio de la nota; no se busca por nombre.
+                if crate::documento::es_ruta_okf(&slug) {
+                    let destino = resolver_ruta_okf(&nodo.path, &slug)
+                        .and_then(|path| indice_por_path.get(&path).copied());
+                    let Some(destino_id) = destino else {
+                        errores.push(error(
+                            Some(&path_str),
+                            Some(entrada.linea),
+                            Regla::TargetColgante,
+                            format!("{slug} desde clave {clave}"),
+                        ));
+                        continue;
+                    };
+                    if let Err(err) = estructura.insertar_arista(
+                        nodo.id,
+                        destino_id,
+                        Sorte::nuevo(clave),
+                        etiqueta,
+                    ) {
+                        errores.push(error(
+                            Some(&path_str),
+                            Some(entrada.linea),
+                            Regla::Estructura,
+                            err.to_string(),
+                        ));
+                    }
+                    continue;
+                }
                 let Some(candidatos) = stems.get(&slug) else {
                     errores.push(error(
                         Some(&path_str),

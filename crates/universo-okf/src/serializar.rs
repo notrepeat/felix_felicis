@@ -170,6 +170,19 @@ pub fn escalar_salida(valor: &str) -> String {
     salida
 }
 
+/// Destino de una arista como se escribe: `[[stem]]`, o la ruta desde la raíz
+/// del bundle (`/n/x.md`) si el manifiesto declara `aristas_como_rutas`.
+fn destino_arista(u: &Estructura, destino: NodoId) -> String {
+    let Some(nodo) = u.nodo(destino) else {
+        return "[[]]".to_string();
+    };
+    if u.manifiesto().layout.aristas_como_rutas {
+        format!("/{}.md", nodo.path.como_str())
+    } else {
+        format!("[[{}]]", nodo.path.stem())
+    }
+}
+
 /// Texto completo del archivo `.md` de un nodo, en forma canónica (spec
 /// §4.3). Devuelve la cadena vacía si `id` está stale.
 pub fn serializar_nodo(u: &Estructura, id: NodoId) -> String {
@@ -211,11 +224,14 @@ fn serializar_nodo_con_parent(
         ));
     }
 
-    // 2. `title:`.
-    fm.push_str(&format!(
-        "title: {}\n",
-        escalar_salida(nodo.etiqueta.como_str())
-    ));
+    // 2. `title:`. Con `titulo_opcional`, una etiqueta igual al nombre del
+    // archivo no se escribe: es la que se deriva al leer (OKF v0.3 §4.1).
+    if !(manifiesto.layout.titulo_opcional && nodo.etiqueta.como_str() == nodo.path.stem()) {
+        fm.push_str(&format!(
+            "title: {}\n",
+            escalar_salida(nodo.etiqueta.como_str())
+        ));
+    }
 
     if let Some(clave) = manifiesto.layout.parent_key.as_deref() {
         let padre_explicito = parent_override.or_else(|| {
@@ -274,9 +290,9 @@ fn serializar_nodo_con_parent(
             (Some(destino_campo), Some(etiqueta_campo)) => {
                 fm.push_str(&format!("{}:\n", decl.clave));
                 for arista in &del_tipo {
-                    let stem = u.nodo(arista.destino).map(|n| n.path.stem()).unwrap_or("");
+                    let destino = destino_arista(u, arista.destino);
                     fm.push_str(&format!(
-                        "  - {destino_campo}: \"[[{stem}]]\"\n    {etiqueta_campo}: {}\n",
+                        "  - {destino_campo}: \"{destino}\"\n    {etiqueta_campo}: {}\n",
                         escalar_salida(arista.etiqueta.como_str())
                     ));
                 }
@@ -284,10 +300,7 @@ fn serializar_nodo_con_parent(
             _ => {
                 let stems: Vec<String> = del_tipo
                     .iter()
-                    .map(|arista| {
-                        let stem = u.nodo(arista.destino).map(|n| n.path.stem()).unwrap_or("");
-                        format!("\"[[{stem}]]\"")
-                    })
+                    .map(|arista| format!("\"{}\"", destino_arista(u, arista.destino)))
                     .collect();
                 fm.push_str(&format!("{}: [{}]\n", decl.clave, stems.join(", ")));
             }

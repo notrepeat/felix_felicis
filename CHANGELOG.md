@@ -3,7 +3,13 @@
 Los cambios se agrupan por release. Desde `0.2.0`, el detalle de cada versión
 está en sus notas (`docs/release/`); aquí queda el resumen.
 
-## Sin publicar
+## 0.10.0 — 2026-11-29
+
+OKF v0.3: el motor lee y escribe bundles como pide la nueva versión del
+formato, sin romper los anteriores. Ver [notas](docs/release/v0.10.0.md).
+Cambios incompatibles pre-1.0: un repositorio de criterio creado con `0.9.x`
+debe cambiar `motor` en `felix.toml`; una clave repetida en el frontmatter
+pasa a ser error; `Layout` tiene dos campos nuevos.
 
 - Lectura de OKF v0.3 (propuesta 15, nivel 1). Si el `index.md` raíz del bundle
   declara `okf_version` 0.3 o posterior: `index.md` y `log.md` no son nodos, un
@@ -23,9 +29,19 @@ está en sus notas (`docs/release/`); aquí queda el resumen.
 - `init` crea `bundle/index.md` con `okf_version: "0.3"`, `title` y
   `description`; `init --git`, uno por universo. Los bundles nuevos se leen
   con las reglas de OKF v0.3.
+- OKF v0.3, nivel 3 (propuesta 15). `[layout] titulo_opcional = true`: una nota
+  sin `title` toma el nombre de su archivo, y al escribirla no se agrega.
+  Los destinos de arista aceptan rutas OKF (`"/n/x.md"`, `"./x.md"`,
+  `"../n/x.md"`), resueltas según §6, además de `"[[stem]]"`;
+  `[layout] aristas_como_rutas = true` las escribe como ruta desde la raíz.
+  `validate` avisa las claves del manifiesto que define OKF. Sin esas
+  opciones, nada cambia.
 - Nuevas funciones públicas: `universo_okf::bundle::{cargar_bundle_con_avisos,
   AvisoBundle, okf_version_declarada, lee_como_okf_v03,
-  VERSIONES_OKF_CONOCIDAS}`.
+  VERSIONES_OKF_CONOCIDAS, claves_que_define_okf, CLAVES_OKF}` y
+  `universo_okf::documento::es_ruta_okf`; `Layout` gana los campos
+  `titulo_opcional` y `aristas_como_rutas` (quien construya un `Layout` a mano
+  debe agregarlos).
 
 ## 0.9.0 — 2026-11-24
 

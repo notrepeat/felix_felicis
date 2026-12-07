@@ -136,7 +136,15 @@ fn escalar_desde_texto(s: &str) -> String {
 
 /// Slug de un `[[wikilink]]`, o `None` si `s` no tiene esa forma. Reproduce
 /// `WIKILINK_RE = ^\[\[\s*([^\[\]]+?)\s*\]\]$` de `tools/okf_model.py`.
+///
+/// También acepta una ruta OKF v0.3 a un concepto (§6): un valor que termina
+/// en `.md`, sin esquema URI ni corchetes, como `/n/x.md`, `./x.md` o
+/// `../n/x.md`. La devuelve tal cual; la resuelve quien conoce el archivo
+/// que la contiene ([`es_ruta_okf`]).
 fn enlace_slug(s: &str) -> Option<String> {
+    if es_ruta_okf(s) {
+        return Some(s.to_string());
+    }
     if s.len() < 4 || !s.starts_with("[[") || !s.ends_with("]]") {
         return None;
     }
@@ -145,6 +153,11 @@ fn enlace_slug(s: &str) -> Option<String> {
         return None;
     }
     Some(interior.to_string())
+}
+
+/// ¿El destino de una arista es una ruta OKF v0.3 (`…/x.md`) y no un slug?
+pub fn es_ruta_okf(s: &str) -> bool {
+    s.len() > 3 && s.ends_with(".md") && !s.contains("://") && !s.contains(['[', ']', ' '])
 }
 
 impl EntradaCruda {
