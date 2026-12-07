@@ -129,6 +129,37 @@ fn texto(m: &Value) -> String {
     } else {
         t.push_str("uso del MCP: no medido (universo conectar --aplicar --medir-uso lo activa)\n");
     }
+    let mj = &m["mejora"];
+    let o = |v: &Value| v.as_f64().map_or("-".to_string(), |x| format!("{x}"));
+    let (e, a, r) = (&mj["escucha"], &mj["analizador"], &mj["revision"]);
+    t.push_str(&format!(
+        "escucha: {} mensajes en {} sesiones, {} silencios ({} por sesión)\n",
+        e["mensajes"],
+        e["sesiones"],
+        e["silencios"],
+        o(&e["silencios_por_sesion"])
+    ));
+    t.push_str(&format!(
+        "analizador: {} tramos, {} propuestas, {} tokens de entrada y {} de salida ({} por propuesta)\n",
+        a["tramos"],
+        a["propuestas"],
+        a["tokens_entrada"],
+        a["tokens_salida"],
+        o(&a["tokens_por_propuesta"])
+    ));
+    t.push_str(&format!(
+        "revisión: {} respuestas, {} aceptadas ({} corregidas), {} rechazadas; precisión del analizador {}; {} principios en {} min ({} por minuto); {} casos difíciles confirmados; {} en la cola\n",
+        r["respuestas"],
+        r["aceptadas"],
+        r["editadas"],
+        r["rechazadas"],
+        o(&r["precision_analizador"]),
+        r["principios"],
+        o(&r["minutos"]),
+        o(&r["principios_por_minuto"]),
+        r["dificiles_confirmados"],
+        mj["cola_pendiente"]
+    ));
     t
 }
 

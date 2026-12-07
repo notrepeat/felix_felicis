@@ -13,7 +13,7 @@ use universo_okf::{
 fn fallan(invariantes: &str, notas: &[(&str, &str)]) -> BTreeSet<String> {
     let dir = tempfile::tempdir().unwrap();
     let raiz = dir.path().join("bundle");
-    for d in ["criterios", "evidencias", "proyectos"] {
+    for d in universo_okf::registro_criterio::DIRECTORIOS_CRITERIO {
         fs::create_dir_all(raiz.join(d)).unwrap();
     }
     for (ruta, texto) in notas {
@@ -447,6 +447,8 @@ fn ninguna_regla_queda_sin_caso() {
         "forma-de-criterio",
         "sin-contradiccion-vigente",
         "reemplazado-retirado",
+        "aristas-de-caso",
+        "caso-con-contexto",
     ]);
     let mut vistas = 0;
     for plantilla in [INVARIANTES_CANDIDATOS, INVARIANTES_VIGENTE] {
@@ -458,5 +460,82 @@ fn ninguna_regla_queda_sin_caso() {
             }
         }
     }
-    assert_eq!(vistas, 14);
+    assert_eq!(vistas, 18);
+}
+
+const MATERIA: (&str, &str) = (
+    "materias/materia-codigo.md",
+    "---\ntype: materia\ntitle: Código\n---\n",
+);
+const DECISION: (&str, &str) = (
+    "decisiones/decision-reutilizar.md",
+    "---\ntype: decision\ntitle: Reutilizar\n---\n",
+);
+const RASGO: (&str, &str) = (
+    "rasgos/rasgo-existe-algo-parecido.md",
+    "---\ntype: rasgo\ntitle: Existe algo parecido\n---\n",
+);
+
+/// Un caso con su contexto completo salvo `quitar`, más `extra` en su frontmatter.
+fn caso(quitar: &str, extra: &str) -> (&'static str, String) {
+    let mut lineas = vec![
+        ("fecha", "fecha: 2026-12-06\n"),
+        ("a_ciegas", "a_ciegas: si\n"),
+        ("en_proyecto", "en_proyecto: [\"[[proyecto-alfa]]\"]\n"),
+        ("en_materia", "en_materia: [\"[[materia-codigo]]\"]\n"),
+        ("decide", "decide: [\"[[decision-reutilizar]]\"]\n"),
+        (
+            "presenta",
+            "presenta: [\"[[rasgo-existe-algo-parecido]]\"]\n",
+        ),
+    ];
+    lineas.retain(|(clave, _)| *clave != quitar);
+    let campos: String = lineas.iter().map(|(_, l)| *l).collect();
+    (
+        "casos/caso.md",
+        format!(
+            "---\ntype: caso\ntitle: Hay un componente parecido\n{campos}{extra}---\nHay un componente parecido\n"
+        ),
+    )
+}
+
+/// Propuesta 16, M2: el caso completo pasa en las dos plantillas, y cada
+/// regla de casos falla sola.
+#[test]
+fn las_reglas_de_casos_fallan_solas() {
+    for (plantilla, estado, proyectos, mut fijas) in [
+        (INVARIANTES_CANDIDATOS, "candidato", EN_ALFA, vec![ALFA]),
+        (
+            INVARIANTES_VIGENTE,
+            "vigente",
+            EN_ALFA_Y_BETA,
+            vec![ALFA, BETA],
+        ),
+    ] {
+        fijas.extend([MATERIA, DECISION, RASGO]);
+        let base = criterio(estado, proyectos);
+        let completo = fallan_con(
+            plantilla,
+            &fijas,
+            &[base.clone(), caso("", "ilustra: [\"[[regla]]\"]\n")],
+        );
+        assert!(completo.is_empty(), "{estado}: {completo:?}");
+        let sin_rasgos = fallan_con(plantilla, &fijas, &[base.clone(), caso("presenta", "")]);
+        assert!(
+            sin_rasgos.is_empty(),
+            "un caso sin rasgos vale: {sin_rasgos:?}"
+        );
+        for quitar in ["fecha", "a_ciegas", "en_proyecto", "en_materia", "decide"] {
+            let f = fallan_con(plantilla, &fijas, &[base.clone(), caso(quitar, "")]);
+            assert_eq!(f, ids(&["caso-con-contexto"]), "{estado}: sin {quitar}");
+        }
+        for extra in [
+            "ilustra: [\"[[proyecto-alfa]]\"]\n",
+            "discrepa: [\"[[materia-codigo]]\"]\n",
+            "presenta: [\"[[decision-reutilizar]]\"]\n",
+        ] {
+            let f = fallan_con(plantilla, &fijas, &[base.clone(), caso("presenta", extra)]);
+            assert_eq!(f, ids(&["aristas-de-caso"]), "{estado}: {extra}");
+        }
+    }
 }

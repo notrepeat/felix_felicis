@@ -13,6 +13,11 @@ pub fn usar_repositorio(raiz: PathBuf) {
     let _ = REPO.set(raiz);
 }
 
+/// La raíz del repositorio de criterio, si el servidor corre con `--criterio`.
+pub(crate) fn raiz() -> Option<&'static PathBuf> {
+    REPO.get()
+}
+
 pub(crate) fn activa() -> bool {
     REPO.get().is_some()
 }

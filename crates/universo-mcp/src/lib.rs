@@ -1,5 +1,6 @@
 //! Adaptador MCP de solo lectura; el motor y sus veredictos permanecen en core.
 pub mod dominio;
+mod expediente;
 mod metricas;
 mod servidor;
 mod transporte;

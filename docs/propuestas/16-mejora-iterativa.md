@@ -1,7 +1,9 @@
 # Propuesta 16 — Mejora iterativa: escuchar, decidir con datos y subir a los axiomas
 
-Estado: **borrador** (2026-12-06), con las decisiones de diseño DP1–DP5
-tomadas. Nada implementado. Extiende la
+Estado: **implementada en la rama `mejora-iterativa`** (2026-12-06), sin
+publicar en una versión. Las decisiones de diseño DP1–DP5 se tomaron antes;
+las que surgieron al implementar están en
+[Implementación](#implementación). Extiende la
 [fase 10](../plan/10-criterio-distribuible.md) (la escalera de universos y la
 detección de criterio, U13) y enmienda dos de sus decisiones, D7 y U12; la
 sección [Enmiendas a la fase 10](#enmiendas-a-la-fase-10) las detalla. Los
@@ -188,11 +190,13 @@ aprobado). Falta verificar que funcione en Windows.
   la persona use.
 
 **Aceptación.**
-- [ ] El hook agrega el criterio aplicable sin llamar a un modelo, y se
-      mide su tiempo por mensaje.
-- [ ] El analizador procesa un transcript ficticio por tramos, reanuda
-      desde su marca y no repite un tramo.
-- [ ] Ninguna salida del analizador llega a un universo sin decisión humana.
+- [x] El hook agrega el criterio aplicable sin llamar a un modelo, y se
+      mide su tiempo por mensaje (`universo escuchar`, `ms` en
+      `.felix/escucha.jsonl`).
+- [x] El analizador procesa un transcript ficticio por tramos, reanuda
+      desde su marca y no repite un tramo (`tests/analisis.rs`).
+- [x] Ninguna salida del analizador llega a un universo sin decisión humana:
+      va a `.felix/cola/` y solo `universo revisar` la captura.
 
 ## M2 — Casos además de reglas
 
@@ -216,9 +220,11 @@ el criterio que ilustra deben convivir en el mismo universo, o hace falta
 una referencia entre universos (DP1).
 
 **Aceptación.**
-- [ ] La plantilla trae el tipo `caso`, sus atributos y sus aristas.
-- [ ] Capturar un caso es un comando de la CLI y una herramienta del MCP.
-- [ ] Ningún caso guardado repite un tramo de cinco palabras del transcript
+- [x] La plantilla trae el tipo `caso`, sus atributos y sus aristas
+      (esquema de captura v2).
+- [x] Capturar un caso es un comando de la CLI (`universo caso`) y una
+      herramienta del MCP (`capture_case`).
+- [x] Ningún caso guardado repite un tramo de cinco palabras del transcript
       del que salió: es la misma prueba que U13 aplica entre la skill y el
       corpus.
 
@@ -248,11 +254,13 @@ pero **decidir solo está en la CLI**: el MCP no promueve ni retira, y que
 decide la persona es una convención documentada, no una garantía.
 
 **Aceptación.**
-- [ ] `universo expediente <nota>` y su herramienta MCP arman el expediente
+- [x] `universo expediente <nota>` y su herramienta MCP (`dossier`) arman el expediente
       solo con datos del repositorio.
-- [ ] `universo revisar` presenta un lote, registra cada respuesta como
+- [x] `universo revisar` presenta un lote, registra cada respuesta como
       evidencia, mide el tiempo de la revisión y deja intactas las
-      propuestas no respondidas.
+      propuestas no respondidas. La respuesta queda en
+      `.felix/revision.jsonl`, sin el texto de la sesión; la aceptada entra
+      además en `candidatos` con la persona como autora.
 
 ## M4 — Escrutinio adversarial
 
@@ -273,7 +281,7 @@ vez de crear uno nuevo. Ningún veredicto de un modelo decide: es un dato del
 expediente.
 
 **Aceptación.**
-- [ ] Las pruebas corren sobre un repositorio ficticio, y el expediente
+- [x] Las pruebas corren sobre un repositorio ficticio, y el expediente
       distingue los resultados deductivos de los del modelo.
 
 ## M5 — Axiomas transversales
@@ -294,9 +302,9 @@ partes porque no dice nada. Por eso cada axioma debe tener reglas concretas
 que se deduzcan de él en cada materia donde vale, y debe poder fallar.
 
 **Aceptación.**
-- [ ] La regla de entrada a `axiomas` exige casos confirmados en al menos
+- [x] La regla de entrada a `axiomas` exige casos confirmados en al menos
       dos materias, además de las condiciones de la fase 10.
-- [ ] En la variante del banco con materias (M9), un axioma plantado se
+- [x] En la variante del banco con materias (M9), un axioma plantado se
       recupera desde dos materias y acierta en al menos el 95 % de las
       situaciones de la tercera, con 20 semillas.
 
@@ -328,10 +336,10 @@ garantiza:
   proyecto).
 
 **Aceptación** (en el banco de M9, 20 semillas, 320 situaciones):
-- [ ] Sin ruido, la teoría visible se recupera con al menos 95 % de acierto.
-- [ ] Con 5 % de ruido, las implicaciones parciales conservan el principio
+- [x] Sin ruido, la teoría visible se recupera con al menos 95 % de acierto.
+- [x] Con 5 % de ruido, las implicaciones parciales conservan el principio
       escondido, anotado a ciegas, en al menos el 90 % de las corridas.
-- [ ] La señal del principio escondido aparece en al menos el 90 % de las
+- [x] La señal del principio escondido aparece en al menos el 90 % de las
       corridas, y se informa tal cual que también aparece en el control de
       dos razones independientes.
 
@@ -419,10 +427,14 @@ intervalos todavía; se publican completos junto con el banco):
   independientes.
 
 **Aceptación.**
-- [ ] Los capítulos 08 y 09 y el banco, con su variante con materias, están
+- [x] Los capítulos 08 y 09 y el banco, con su variante con materias, están
       en este repositorio, sin contenido de ninguna instancia privada, y
       pasan `tools/check_public_boundary.py`.
-- [ ] Los resultados del banco se publican con intervalos.
+- [x] Los resultados del banco se publican con intervalos
+      ([RESULTADOS](../../evaluation/teoria-plantada/RESULTADOS.md)). Con 20
+      semillas, en M6.2 y M6.3 la estimación cumple el umbral pero el límite
+      inferior del intervalo no lo supera: falta potencia para afirmarlo
+      con ese intervalo.
 
 ## Riesgos
 
@@ -454,6 +466,37 @@ Aceptadas por el dueño el 2026-12-06, tal como se recomendaron:
 | DP3 | Modelo del analizador | el mismo de la sesión | uno más barato de la familia Claude, medido antes con el corpus de U13 |
 | DP4 | Qué inyecta la vía rápida | todo lo que coincide | solo lo que supera el umbral, con un máximo de líneas |
 | DP5 | Cuándo se pregunta por un silencio | en la sesión | en la revisión en lote, salvo que el agente esté bloqueado |
+
+## Implementación
+
+Decisiones tomadas al implementar, sin cambiar DP1–DP5:
+
+- **Materia, rasgo y decisión son notas**, no atributos: un caso las enlaza
+  con `en_materia`, `presenta` y `decide`, y `instancia` une un rasgo
+  concreto con su rasgo abstracto (M5). Así se buscan y se cuentan con las
+  mismas reglas que el resto del grafo. `a_ciegas` es un atributo **por
+  caso**, no por rasgo: el protocolo anota todos los rasgos de un caso a la
+  vez.
+- **Esquema de captura v2.** Un repositorio anterior se actualiza con
+  `universo manifiesto aplicar` y `universo reglas aplicar`, como con D2;
+  `universo plantilla <candidatos|vigente|axiomas|manifiesto>` imprime las
+  plantillas de esta versión.
+- **La búsqueda de la vía rápida usa un lematizador liviano** (raíces por
+  sufijos), sin dependencias nuevas.
+- **El universo `axiomas` es opcional** y no lo crea `init` (D7): se añade a
+  mano con la plantilla `axiomas`, que son las reglas de `vigente` más la
+  regla `axioma-en-dos-materias`. Como toda promoción parte de un candidato,
+  un axioma se promueve desde `candidatos`.
+- **El cierre de Horn de M4** corre sobre la capa de implicaciones inducidas
+  (`universo inducir`, salida `deductive`); para un criterio en prosa, el
+  expediente usa búsqueda y, con `--juez`, la opinión de un modelo, marcada
+  como tal.
+- **La inyección no recupera las tareas de la evaluación.** Antes de correr
+  el brazo de M8 se midió la vía rápida sobre las tareas del plan 11: no
+  recupera el criterio aplicable en ninguna (0 de 12) y queda en silencio en
+  las 16. No es cuestión de umbral, y no se ajustó contra esos datos. Las 192
+  corridas con Claude no se justifican hasta mejorar la recuperación
+  ([plan 11](../plan/11-evaluacion-criterio.md)).
 
 ## Fuera de alcance
 
