@@ -559,7 +559,8 @@ pub(crate) fn planificar_staging(
         .nodos()
         .map(|(_, nodo)| nodo.path.clone())
         .collect::<Vec<_>>();
-    let plan = planificar_staging_desde_inventario(snapshot.entradas(), &managed_old, documentos)?;
+    let documentos = conservar_notas_sin_cambio(snapshot, documentos);
+    let plan = planificar_staging_desde_inventario(snapshot.entradas(), &managed_old, &documentos)?;
     validar_configuracion_en_plan(snapshot, &plan)?;
     Ok(plan)
 }
@@ -1573,6 +1574,96 @@ fn planificar_staging_desde_inventario(
         removed,
         entradas_objetivo,
     })
+}
+
+/// OKF v0.3 §4: un productor no debe reserializar lo que no cambió. Si la
+/// forma canónica de una nota en la base es idéntica a la del candidato, la
+/// nota no cambió y se escriben sus bytes originales. Si cambió, se conserva
+/// cada línea original cuya clave no cambió ([`mezclar_cambios`]). La decisión
+/// depende sólo del snapshot y de los documentos, así que la admisión y la
+/// recuperación, que vuelven a planificar desde lo mismo, llegan al mismo
+/// árbol; y el stage se relee y se compara con el candidato antes de
+/// publicarse.
+fn conservar_notas_sin_cambio(
+    snapshot: &Snapshot,
+    documentos: &[DocumentoCandidato],
+) -> Vec<DocumentoCandidato> {
+    let base = snapshot.estructura();
+    let originales: std::collections::HashMap<&str, &[u8]> = snapshot
+        .entradas()
+        .iter()
+        .filter_map(|entrada| Some((entrada.ruta(), entrada.bytes()?)))
+        .collect();
+    documentos
+        .iter()
+        .map(|documento| {
+            let Some(id) = base.por_path(documento.path()) else {
+                return documento.clone();
+            };
+            let Some(original) = originales
+                .get(ruta_documento(documento.path()).as_str())
+                .and_then(|bytes| std::str::from_utf8(bytes).ok())
+            else {
+                return documento.clone();
+            };
+            let canonica_base = crate::serializar::serializar_nodo(base, id);
+            let texto = if canonica_base == documento.contenido() {
+                Some(original.to_string())
+            } else {
+                mezclar_cambios(original, &canonica_base, documento.contenido())
+            };
+            match texto {
+                Some(texto) if texto != documento.contenido() => documento.con_contenido(texto),
+                _ => documento.clone(),
+            }
+        })
+        .collect()
+}
+
+/// Reescribe sólo las claves que cambiaron. Recorre las entradas del archivo
+/// original en su orden: una clave cuya forma canónica es la misma en la base
+/// y en el candidato conserva su línea original; una que cambió toma la del
+/// candidato; una que el candidato quitó desaparece; una que el motor no
+/// administra (no está en la forma canónica de la base) se conserva. Las
+/// claves nuevas van al final, en el orden canónico. El cuerpo se conserva si
+/// no cambió. `None` si algún texto no se puede analizar: se usa la forma
+/// canónica completa.
+fn mezclar_cambios(original: &str, canonica_base: &str, candidato: &str) -> Option<String> {
+    use crate::documento::parsear_documento;
+    let original = parsear_documento(original).ok()?;
+    let base = parsear_documento(canonica_base).ok()?;
+    let nuevo = parsear_documento(candidato).ok()?;
+    let crudo = |documento: &crate::documento::Documento, clave: &str| {
+        documento
+            .entradas
+            .iter()
+            .find(|e| e.clave == clave)
+            .map(|e| e.crudo.clone())
+    };
+    let mut salida = String::from("---\n");
+    for entrada in &original.entradas {
+        let en_base = crudo(&base, &entrada.clave);
+        let en_nuevo = crudo(&nuevo, &entrada.clave);
+        match (en_base, en_nuevo) {
+            (Some(b), Some(n)) if b == n => salida.push_str(&entrada.crudo),
+            (Some(_), Some(n)) => salida.push_str(&n),
+            (Some(_), None) => {}
+            (None, Some(n)) => salida.push_str(&n),
+            (None, None) => salida.push_str(&entrada.crudo),
+        }
+    }
+    for entrada in &nuevo.entradas {
+        if !original.entradas.iter().any(|e| e.clave == entrada.clave) {
+            salida.push_str(&entrada.crudo);
+        }
+    }
+    salida.push_str("---\n");
+    salida.push_str(if base.cuerpo == nuevo.cuerpo {
+        &original.cuerpo
+    } else {
+        &nuevo.cuerpo
+    });
+    Some(salida)
 }
 
 fn ruta_documento(path: &BundlePath) -> String {

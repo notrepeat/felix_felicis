@@ -16,6 +16,13 @@ está en sus notas (`docs/release/`); aquí queda el resumen.
 - Una clave repetida en el frontmatter es el error `ClaveDuplicada`, en
   cualquier versión (antes ganaba la última sin aviso). Cambio incompatible
   para bundles que repetían claves.
+- `propose --apply` ya no reserializa lo que no cambió (OKF v0.3 §4): una nota
+  que el delta no toca conserva sus bytes, y en la que cambia sólo se reescriben
+  las claves que cambiaron; las claves que el motor no administra y el cuerpo
+  se conservan (propuesta 15, nivel 2; I19).
+- `init` crea `bundle/index.md` con `okf_version: "0.3"`, `title` y
+  `description`; `init --git`, uno por universo. Los bundles nuevos se leen
+  con las reglas de OKF v0.3.
 - Nuevas funciones públicas: `universo_okf::bundle::{cargar_bundle_con_avisos,
   AvisoBundle, okf_version_declarada, lee_como_okf_v03,
   VERSIONES_OKF_CONOCIDAS}`.

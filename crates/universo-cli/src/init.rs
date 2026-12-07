@@ -130,11 +130,28 @@ fn escribir_en(dir: &Path, relativa: &str, contenido: &str) -> io::Result<()> {
     archivo.sync_all()
 }
 
+/// `index.md` raíz de un bundle nuevo (OKF v0.3 §8.1): declara la versión de
+/// OKF, con la que el motor lee el bundle, y un título y una descripción para
+/// quien lo encuentre. Nadie lo regenera: `propose --apply` lo copia tal cual.
+fn indice_bundle(titulo: &str, descripcion: &str) -> String {
+    format!(
+        "---\nokf_version: \"0.3\"\ntitle: \"{titulo}\"\ndescription: \"{descripcion}\"\n---\n\n# {titulo}\n\nUniverso de Felix Felicis. Las notas se cambian con `universo propose`;\n`universo guard` detecta los cambios hechos fuera de Felix.\n"
+    )
+}
+
 fn crear(dir: &Path) -> Result<(), &'static str> {
     preparar_directorio(dir)?;
     let escribir = |relativa: &str, contenido: &str| escribir_en(dir, relativa, contenido);
     escribir("manifest.toml", MANIFIESTO).map_err(|_| "init_io")?;
     escribir("invariants.sx", INVARIANTES).map_err(|_| "init_io")?;
+    escribir(
+        "bundle/index.md",
+        &indice_bundle(
+            "Repositorio de conocimiento",
+            "Conocimiento verificado por Felix Felicis: cada cambio pasa por sus reglas.",
+        ),
+    )
+    .map_err(|_| "init_io")?;
     escribir("bundle/notas/bienvenida.md", NOTA).map_err(|_| "init_io")?;
     sellar(
         &dir.join("bundle"),
@@ -212,6 +229,15 @@ fn crear_repositorio(dir: &Path) -> Result<(), &'static str> {
         for dir in ["criterios", "evidencias", "proyectos"] {
             escribir(&format!("{base}/bundle/{dir}/.gitkeep"), "")?;
         }
+        let descripcion = if universo == "vigente" {
+            "Criterio probado del dueño: sólo entra por promoción desde candidatos."
+        } else {
+            "Criterio capturado del dueño, con su contexto, a la espera de confirmarse."
+        };
+        escribir(
+            &format!("{base}/bundle/index.md"),
+            &indice_bundle(&format!("Criterio: {universo}"), descripcion),
+        )?;
         let raiz = dir.join(&base);
         sellar(
             &raiz.join("bundle"),
@@ -239,12 +265,12 @@ pub(super) fn ejecutar(s: Solicitud, salida: &mut impl Write, error: &mut impl W
         (Ok(()), Formato::Json) => (
             format!(
                 "{}\n",
-                json!({"schema_version":1,"command":"init","status":"ok","created":["manifest.toml","invariants.sx","bundle/notas/bienvenida.md"],"sealed":true,"errors":[]})
+                json!({"schema_version":1,"command":"init","status":"ok","created":["manifest.toml","invariants.sx","bundle/index.md","bundle/notas/bienvenida.md"],"sealed":true,"errors":[]})
             ),
             0,
         ),
         (Ok(()), Formato::Texto) => (
-            "init: ok\ncreated: manifest.toml, invariants.sx, bundle/notas/bienvenida.md\nsealed: yes\nnext: universo guard <directorio>/bundle --manifiesto <directorio>/manifest.toml --invariantes <directorio>/invariants.sx\n".to_string(),
+            "init: ok\ncreated: manifest.toml, invariants.sx, bundle/index.md, bundle/notas/bienvenida.md\nsealed: yes\nnext: universo guard <directorio>/bundle --manifiesto <directorio>/manifest.toml --invariantes <directorio>/invariants.sx\n".to_string(),
             0,
         ),
         (Err(code), Formato::Json) => (
