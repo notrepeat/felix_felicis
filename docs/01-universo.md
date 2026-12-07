@@ -196,17 +196,19 @@ sobre esa base.
 ## Capa de representación: OKF
 
 El universo $U$ es un objeto abstracto; en disco se serializa como bundle del
-Open Knowledge Format (OKF v0.1: Google Cloud, "Introducing the Open
-Knowledge Format", junio 2026;
-cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing).
-El mapeo es normativo:
+Open Knowledge Format (OKF). Esta capa se escribió sobre OKF v0.1 (Google
+Cloud, "Introducing the Open Knowledge Format", junio 2026); la especificación
+vigente es la v0.3, en `open-knowledge-format/open-knowledge-format`
+(`SPEC.md`). El motor lee un bundle según la versión que declare su `index.md`
+raíz (`okf_version`, §8.1 de la v0.3); la [propuesta 15](propuestas/15-okf-v03.md)
+detalla qué cambió. El mapeo es normativo:
 
 | Universo U | OKF |
 |---|---|
 | Nodo (identidad pura) | Archivo markdown — el path ES la identidad |
 | $\tau$ (tipado) | Campo `type` (único obligatorio en OKF) |
 | $\lambda$ (etiquetado) | `title` (`description` y `tags` quedan como metadatos fuera de la firma: decisión D3 del plan 01, 2026-09-01) |
-| $\iota$ (mereología) | Jerarquía de directorios + `index.md` |
+| $\iota$ (mereología) | Jerarquía de directorios + `index.md` (en un bundle que declara OKF v0.3, `index.md` y `log.md` son reservados y nunca son nodos: ι sale de `layout.parent_key`) |
 | Aristas tipadas | Links markdown entre conceptos + campo de tipo de arista |
 | $\preceq$ (prioridad epistémica) | Campo `standing` (**construcción nuestra**: extensión del frontmatter) |
 | Historial de revisión | `log.md` |
@@ -216,6 +218,15 @@ La división de trabajo es deliberada: OKF aporta la sintaxis portable
 (markdown + frontmatter YAML, path como identidad, links como aristas);
 nuestro universo aporta la semántica que OKF no define — invariantes, check
 de consistencia, revisión.
+
+**Lectura de OKF v0.3.** Si el `index.md` raíz declara `okf_version` 0.3 o
+posterior (o una que el motor no conoce), el motor aplica las reglas de la
+v0.3: `index.md` y `log.md` nunca son nodos (§3.1); un `.md` sin frontmatter o
+sin `type` no es un concepto, se omite y `validate` lo avisa (§3.2); los
+archivos y directorios que empiezan con `.` no son parte del bundle (§3.2).
+Un bundle que declara una versión anterior, o ninguna, se lee como antes. En
+cualquier versión, una clave repetida en el frontmatter es el error
+`ClaveDuplicada` (§4); antes ganaba la última sin aviso.
 
 Hay una tensión que conviene dejar documentada. En $U$, el nodo es identidad
 pura; pero el archivo OKF que lo representa tiene un **cuerpo markdown
