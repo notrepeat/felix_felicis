@@ -7,7 +7,7 @@ preciso de capacidades demostradas, con CI, demo e informe enlazados.
 
 | Campo | Valor |
 |---|---|
-| Estado | `v0.11.0` preparada (2026-12-07) |
+| Estado | `v0.11.0` publicada (2026-12-08) |
 | Depende de | 07, 08 |
 | Desbloquea | Decisión sobre capacidades avanzadas |
 
@@ -90,6 +90,7 @@ git tag --list --sort=-version:refname
 | 2026-11-19 | `v0.8.0` | `bc3fd20` | verde (Linux y Windows); release con binarios e instaladores | [Notas](../release/v0.8.0.md): `metrics` en el MCP y comandos de lectura desde cualquier carpeta. |
 | 2026-11-24 | `v0.9.0` | `6080b15` | verde (Linux y Windows); release con binarios e instaladores | [Notas](../release/v0.9.0.md): todas las fallas con su ubicación, presupuesto por oración, notas en 644 y el universo del motor. |
 | 2026-11-29 | `v0.10.0` | `27dcab1` | verde (Linux y Windows); release con binarios e instaladores | [Notas](../release/v0.10.0.md): OKF v0.3 en lectura, escritura y modelo. |
+| 2026-12-08 | `v0.11.0` | `40abb0d` | verde (Linux y Windows); release con binarios e instaladores | [Notas](../release/v0.11.0.md): mejora iterativa del criterio (propuesta 16). |
 
 ## Decisión posterior
 

@@ -43,7 +43,7 @@ delta que no es real). Nunca edites `bundle/` a mano:
 
 ## En CI
 
-El job `verify` instala la release `v0.10.0` (con su suma SHA-256) y la usa para
+El job `verify` instala la release `v0.11.0` (con su suma SHA-256) y la usa para
 verificar; los binarios de la rama sólo se usan para extraer su ayuda y sus
 herramientas. Así, un bug nuevo del motor no puede esconder sus propias fallas.
 Al publicar una versión nueva, sube `FELIX_VERIFICA` en `.github/workflows/ci.yml`.
