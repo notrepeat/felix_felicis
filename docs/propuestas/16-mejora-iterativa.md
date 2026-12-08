@@ -1,8 +1,7 @@
 # Propuesta 16 — Mejora iterativa: escuchar, decidir con datos y subir a los axiomas
 
-Estado: **implementada en la rama `mejora-iterativa`** (2026-12-06), sin
-publicar en una versión. Las decisiones de diseño DP1–DP5 se tomaron antes;
-las que surgieron al implementar están en
+Estado: **implementada y publicada en `v0.11.0`** (2026-12-07). Las
+decisiones de diseño DP1–DP5 se tomaron antes; las que surgieron al implementar están en
 [Implementación](#implementación). Extiende la
 [fase 10](../plan/10-criterio-distribuible.md) (la escalera de universos y la
 detección de criterio, U13) y enmienda dos de sus decisiones, D7 y U12; la

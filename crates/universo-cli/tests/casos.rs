@@ -172,6 +172,13 @@ fn rechaza_un_caso_que_copia_cinco_palabras_de_la_fuente() {
     std::fs::write(&fuente, "usuario: usa el que ya tenemos").unwrap();
     let s = caso(&repo, &["--fuente", fuente.to_str().unwrap()]);
     assert_eq!(s.codigo, 0, "{}{}", s.stdout, s.stderr);
+
+    // Una fuente que no se puede leer (o que no es un archivo) rechaza el caso.
+    for ilegible in [dir.path().join("no-existe.txt"), dir.path().to_path_buf()] {
+        let s = caso(&repo, &["--fuente", ilegible.to_str().unwrap()]);
+        assert_eq!(s.codigo, 1, "{}{}", s.stdout, s.stderr);
+        assert_eq!(json(&s)["errors"][0]["code"], "case_source_io");
+    }
 }
 
 #[test]

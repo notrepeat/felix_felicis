@@ -91,7 +91,7 @@ Sólo hace falta para trabajar en Felix o para una plataforma sin binario
 ```sh
 git clone <url-del-repositorio> felix_felicis
 cd felix_felicis
-git checkout v0.10.0       # o la versión que quieras; sin esto, la rama actual
+git checkout v0.11.0       # o la versión que quieras; sin esto, la rama actual
 cargo install --locked --path crates/universo-cli
 cargo install --locked --path crates/universo-mcp
 ```
@@ -201,6 +201,103 @@ Lo calcula todo desde lo que el repositorio ya guarda:
   versiona y cada computador mide el suyo. Para
   apagarlo: `git config --unset felix.medirUso` y
   `universo conectar --aplicar`.
+
+## Mejorar el criterio con el uso
+
+Desde `v0.11.0`, Felix escucha las sesiones, guarda casos y te presenta datos
+para decidir qué sube de universo
+([propuesta 16](propuestas/16-mejora-iterativa.md)). Nada llega a `vigente`
+sin tu decisión.
+
+### Escuchar
+
+```sh
+universo escuchar --config    # imprime los hooks para Claude Code; tú los aplicas
+universo escuchar --indexar   # una vez: vocabulario de cada criterio, con un modelo
+```
+
+- **Vía rápida.** `universo escuchar` corre como hook `UserPromptSubmit`, sin
+  modelo. Si un criterio vigente aplica al mensaje, lo agrega a la sesión.
+  Registra en `.felix/escucha.jsonl` cuántos criterios encontró y cuánto
+  tardó, nunca el mensaje.
+  - `--umbral` y `--max` ajustan cuánto debe coincidir y cuántos agrega.
+  - `--texto "<mensaje>"` prueba un mensaje a mano, sin registrar nada.
+- **Vocabulario.** `--indexar` pide a un modelo (`FELIX_ANALIZADOR`, por
+  defecto Haiku) mensajes típicos donde aplica cada criterio, y los guarda en
+  `.felix/vocabulario.json`. Sólo lo hace con los criterios que aún no lo
+  tienen; `--rehacer` los pide de nuevo. Una sección `## Cuándo aplica` en la
+  nota sirve igual.
+  - En el banco de desarrollo encuentra entre 5 y 6 de cada 10 criterios que
+    aplican. Lo implícito queda para la vía lenta.
+- **Vía lenta.** `universo analizar --hook` corre al quedar inactiva la sesión
+  y al cerrarla. Lee el transcript por tramos y deja propuestas en
+  `.felix/cola/`.
+  - A mano: `universo analizar --transcript <archivo.jsonl> --sesion <id>
+    [--max-lineas <n>]`.
+
+### Casos
+
+Un caso es una situación con la decisión que tomaste:
+
+```sh
+universo caso "Piden un botón y ya hay uno parecido" --decision reutilizar \
+  --proyecto Alfa --materia Código --rasgo "existe algo parecido" \
+  --porque "una sola fuente de verdad" --ilustra criterios/<nota>
+```
+
+- `--rasgo` se repite por cada rasgo. `--a-ciegas` declara que los anotaste sin
+  mirar la decisión; sólo esos casos sirven para inducir.
+- `--resultado` y `--porque` son opcionales.
+- `--ilustra` y `--discrepa` enlazan el caso con los criterios que confirma o
+  contradice.
+- `--fuente <archivo>` rechaza el caso si copia cinco palabras seguidas de ese
+  archivo, porque se guardan paráfrasis. Si el archivo no se puede leer, el
+  error es `case_source_io`.
+
+### Revisar y decidir
+
+```sh
+universo revisar                   # la cola, en lote: a, e <texto>, r, vacío o q
+universo revisar --listar          # sólo la muestra
+universo revisar --axiomas         # un axioma por vez, con su prueba por materia
+universo expediente criterios/<nota> [--juez]
+```
+
+- `universo revisar` guarda lo que aceptas a tu nombre. `--max` limita el lote.
+- `universo expediente` muestra primero lo que hay en contra y después lo que
+  hay a favor. Luego vienen qué cambia y el escrutinio, cada resultado con su
+  método.
+  - Con `--juez`, un modelo da el contraargumento más fuerte, marcado como
+    opinión.
+  - No escribe nada. Decides tú con `promover`, `objetar` o `caso --discrepa`.
+
+### Inducir principios
+
+```sh
+universo inducir                   # sólo informa
+universo inducir --encolar         # deja los principios en la cola de revisar
+```
+
+Busca principios del tipo «con estos rasgos, se decide esto» en los casos a
+ciegas. Para cada uno informa:
+
+- su soporte y su confianza, con mínimos que ajustan `--min-soporte` y
+  `--min-confianza`;
+- su estabilidad al quitar casos, con `--submuestras` remuestreos;
+- su dominio por materia y proyecto;
+- las candidatas a axioma.
+
+`--sin-abstraer` usa sólo los rasgos concretos, sin subir a sus rasgos
+abstractos.
+
+### Plantillas
+
+`universo plantilla <candidatos|vigente|axiomas|manifiesto>` imprime las
+reglas de esta versión.
+
+- Un repositorio anterior se pone al día con `manifiesto aplicar` y
+  `reglas aplicar`.
+- El universo `axiomas` es opcional: lo creas con su plantilla.
 
 ## Ver el criterio como grafo
 
