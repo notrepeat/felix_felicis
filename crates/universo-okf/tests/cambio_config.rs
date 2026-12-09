@@ -371,3 +371,57 @@ fn si_el_historial_no_se_puede_escribir_seal_no_sella() {
     let g = evaluar_guardia(&f.root, &f.manifest, &f.invariants).unwrap();
     assert_eq!(g.sello, EstadoSello::Difiere);
 }
+
+/// Un manifiesto que declara un directorio que el bundle no tiene (el esquema
+/// de captura v2 sobre un repositorio v1) se instala creando el directorio,
+/// con su `.gitkeep`; un `dry_run` o un rechazo no lo dejan.
+#[test]
+fn un_manifiesto_con_un_directorio_nuevo_lo_crea_al_instalarse() {
+    let f = fixture();
+    let nuevo = MANIFIESTO.replace("[\"n\"]", "[\"n\", \"casos\", \"m/sub\"]");
+    let cambio = CambioConfig {
+        manifiesto: Some(&nuevo),
+        invariantes: None,
+    };
+    let r = aplicar(&f, &cambio, true);
+    assert!(
+        matches!(
+            r,
+            ResultadoConfig::Admitido {
+                aplicado: false,
+                ..
+            }
+        ),
+        "{r:?}"
+    );
+    assert!(!f.root.join("casos").exists(), "dry_run no crea nada");
+    assert!(!f.root.join("m").exists());
+
+    // Rechazado por las reglas: tampoco queda nada.
+    let rechazo = CambioConfig {
+        manifiesto: Some(&nuevo),
+        invariantes: Some("(Type @n/node b)\n"),
+    };
+    let r = aplicar(&f, &rechazo, false);
+    assert!(matches!(r, ResultadoConfig::Rechazado { .. }), "{r:?}");
+    assert!(!f.root.join("casos").exists());
+    assert!(!f.root.join("m").exists());
+
+    let r = aplicar(&f, &cambio, false);
+    assert!(
+        matches!(
+            r,
+            ResultadoConfig::Admitido {
+                aplicado: true,
+                sellado: true,
+                registrado: true
+            }
+        ),
+        "{r:?}"
+    );
+    assert!(f.root.join("casos/.gitkeep").is_file());
+    assert!(f.root.join("m/sub/.gitkeep").is_file());
+    assert!(!f.root.join("m/.gitkeep").exists());
+    let g = evaluar_guardia(&f.root, &f.manifest, &f.invariants).unwrap();
+    assert_eq!(g.sello, EstadoSello::Coincide);
+}

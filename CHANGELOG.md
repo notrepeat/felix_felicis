@@ -3,6 +3,16 @@
 Los cambios se agrupan por release. Desde `0.2.0`, el detalle de cada versión
 está en sus notas (`docs/release/`); aquí queda el resumen.
 
+## 0.11.1 — 2026-12-08
+
+Parche. Ver [notas](docs/release/v0.11.1.md).
+
+- `universo manifiesto aplicar` crea los directorios que el manifiesto nuevo
+  declara y el bundle no tiene, con su `.gitkeep`. Así la migración al esquema
+  de captura v2 funciona en un repositorio creado antes de `0.11.0`, que antes
+  fallaba con `snapshot_bundle_invalid`. Con `--dry-run` o ante un rechazo no
+  quedan.
+
 ## 0.11.0 — 2026-12-07
 
 Mejora iterativa del criterio ([propuesta 16](docs/propuestas/16-mejora-iterativa.md)).
