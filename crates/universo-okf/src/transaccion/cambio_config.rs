@@ -9,6 +9,8 @@
 //! historial con los tokens del estado de partida y del nuevo y el efecto
 //! sobre los átomos (el manifiesto puede cambiar qué átomos salen de las
 //! mismas notas). Así `universo diff` cruza el cambio sin ver un hueco.
+//! Los directorios que el manifiesto nuevo declara y el bundle no tiene se
+//! crean en la misma operación, y se borran si no se instala.
 use super::{
     durabilidad::{self, Punto},
     estado,
@@ -82,6 +84,68 @@ impl DirTemporal {
 impl Drop for DirTemporal {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Los directorios que declara un manifiesto nuevo y que el bundle aún no
+/// tiene (por ejemplo, `casos` al pasar al esquema de captura v2). Se crean,
+/// cada uno con un `.gitkeep` como los de `init` para que un clon los
+/// conserve, antes de evaluar la configuración nueva: sin ellos, el bundle no
+/// carga con ese manifiesto. Al soltarlo se borran, salvo que el cambio se
+/// haya instalado (`conservar`): un rechazo o un `--dry-run` no dejan rastro.
+#[derive(Default)]
+struct DirectoriosNuevos {
+    /// Directorios creados, de afuera hacia adentro.
+    creados: Vec<PathBuf>,
+    /// Los `.gitkeep` escritos.
+    marcas: Vec<PathBuf>,
+    conservar: bool,
+}
+
+impl DirectoriosNuevos {
+    fn crear(raiz: &Path, manifiesto: &str) -> Result<Self, ErrorConfig> {
+        let mut nuevos = Self::default();
+        // Un manifiesto mal formado lo informa la evaluación, con su código.
+        let Ok(m) = crate::parsear_manifiesto(manifiesto) else {
+            return Ok(nuevos);
+        };
+        for dir in &m.layout.directorios {
+            let mut ruta = raiz.to_path_buf();
+            let mut creado_hoja = false;
+            for parte in Path::new(dir).components() {
+                ruta.push(parte);
+                match fs::symlink_metadata(&ruta) {
+                    Ok(meta) if meta.file_type().is_dir() => creado_hoja = false,
+                    Ok(_) => return Err(ErrorConfig("config_path_invalid")),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                        fs::create_dir(&ruta).map_err(|_| ErrorConfig("config_io"))?;
+                        nuevos.creados.push(ruta.clone());
+                        creado_hoja = true;
+                    }
+                    Err(_) => return Err(ErrorConfig("config_io")),
+                }
+            }
+            if creado_hoja {
+                let marca = ruta.join(".gitkeep");
+                fs::write(&marca, "").map_err(|_| ErrorConfig("config_io"))?;
+                nuevos.marcas.push(marca);
+            }
+        }
+        Ok(nuevos)
+    }
+}
+
+impl Drop for DirectoriosNuevos {
+    fn drop(&mut self) {
+        if self.conservar {
+            return;
+        }
+        for marca in &self.marcas {
+            let _ = fs::remove_file(marca);
+        }
+        for dir in self.creados.iter().rev() {
+            let _ = fs::remove_dir(dir);
+        }
     }
 }
 
@@ -187,6 +251,10 @@ pub fn aplicar_config(
         Ok(Some(sellado)) if sellado == antes.snapshot_token() => {}
         _ => return Err(ErrorConfig("config_seal_mismatch")),
     }
+    let mut directorios = match cambio.manifiesto {
+        Some(texto) => DirectoriosNuevos::crear(raiz, texto)?,
+        None => DirectoriosNuevos::default(),
+    };
 
     // La configuración nueva, en archivos temporales, para evaluarla sin tocar
     // la actual.
@@ -251,6 +319,7 @@ pub fn aplicar_config(
     // Instalar, recapturar, registrar y sellar. Desde aquí la configuración
     // ya cambió: un fallo posterior se informa, no se devuelve como error.
     instalar(manifiesto, invariantes, cambio)?;
+    directorios.conservar = true;
     let Ok(despues) = VistaSimulacion::capturar(raiz, manifiesto, invariantes) else {
         return Ok(ResultadoConfig::Admitido {
             aplicado: true,
