@@ -3,7 +3,7 @@
 Los cambios se agrupan por release. Desde `0.2.0`, el detalle de cada versión
 está en sus notas (`docs/release/`); aquí queda el resumen.
 
-## 0.11.2 — sin publicar
+## 0.11.2 — 2026-12-16
 
 Parche. Ver [notas](docs/release/v0.11.2.md).
 

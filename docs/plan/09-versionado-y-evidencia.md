@@ -7,7 +7,7 @@ preciso de capacidades demostradas, con CI, demo e informe enlazados.
 
 | Campo | Valor |
 |---|---|
-| Estado | `v0.11.2` preparada (2026-12-16) |
+| Estado | `v0.11.2` publicada (2026-12-16) |
 | Depende de | 07, 08 |
 | Desbloquea | Decisión sobre capacidades avanzadas |
 
@@ -94,6 +94,7 @@ git tag --list --sort=-version:refname
 | 2026-11-29 | `v0.10.0` | `27dcab1` | verde (Linux y Windows); release con binarios e instaladores | [Notas](../release/v0.10.0.md): OKF v0.3 en lectura, escritura y modelo. |
 | 2026-12-08 | `v0.11.0` | `40abb0d` | verde (Linux y Windows); release con binarios e instaladores | [Notas](../release/v0.11.0.md): mejora iterativa del criterio (propuesta 16). |
 | 2026-12-08 | `v0.11.1` | `66bf102` | verde (Linux y Windows); release con binarios e instaladores | [Notas](../release/v0.11.1.md): la migración al esquema de captura v2 crea los directorios nuevos. |
+| 2026-12-16 | `v0.11.2` | `eeddfe7` | verde (Linux y Windows); release con binarios e instaladores | [Notas](../release/v0.11.2.md): el MCP tiene una sola descripción de su interfaz; los errores de argumentos nombran el campo. |
 
 ## Decisión posterior
 
