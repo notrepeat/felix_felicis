@@ -68,7 +68,7 @@ universo capturar "<paráfrasis>" --proyecto <proyecto> --tarea <tarea> \
   --validacion explicita|implicita --autor agente:<nombre>
 ```
 
-Si `capture` responde `similar`, ya existe: **refuerza** esa nota
+Si `capture` responde `similar` (la CLI: `capture_similar`), ya existe: **refuerza** esa nota
 (`reinforce`, o `universo reforzar <nota> --proyecto <p> --contexto <c>`) en
 vez de duplicarla. Si el dueño contradice un criterio guardado: `object`
 (`universo objetar`).
