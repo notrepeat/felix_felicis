@@ -369,7 +369,8 @@ fn uso_mcp(raiz: &Path) -> Value {
             });
         if activado {
             return json!({"estado": "sin_llamadas", "llamadas": 0, "errores": 0,
-                          "por_herramienta": {}, "por_semana": {}, "descartadas": 0});
+                          "errores_por_codigo": {}, "por_herramienta": {}, "por_semana": {},
+                          "descartadas": 0});
         }
         return json!({"estado": "no_medido",
                       "nota": "se activa con universo conectar --aplicar --medir-uso"});
@@ -377,6 +378,9 @@ fn uso_mcp(raiz: &Path) -> Value {
     let (mut llamadas, mut errores, mut descartadas) = (0u64, 0u64, 0u64);
     let mut por_herramienta: BTreeMap<String, u64> = BTreeMap::new();
     let mut por_semana: BTreeMap<String, u64> = BTreeMap::new();
+    // Por qué fallaron: el código que anota el servidor; las líneas de
+    // versiones anteriores no lo traen y cuentan como `sin_codigo`.
+    let mut por_codigo: BTreeMap<String, u64> = BTreeMap::new();
     for linea in texto.lines().filter(|l| !l.trim().is_empty()) {
         let Ok(v) = serde_json::from_str::<Value>(linea) else {
             descartadas += 1;
@@ -389,6 +393,8 @@ fn uso_mcp(raiz: &Path) -> Value {
         llamadas += 1;
         if v["ok"] == false {
             errores += 1;
+            let codigo = v["codigo"].as_str().unwrap_or("sin_codigo");
+            *por_codigo.entry(codigo.to_string()).or_default() += 1;
         }
         *por_herramienta.entry(h.to_string()).or_default() += 1;
         if let Some(l) = lunes(f) {
@@ -396,7 +402,7 @@ fn uso_mcp(raiz: &Path) -> Value {
         }
     }
     json!({"estado": "medido", "llamadas": llamadas, "errores": errores,
-           "por_herramienta": por_herramienta, "por_semana": por_semana, "descartadas": descartadas})
+           "errores_por_codigo": por_codigo, "por_herramienta": por_herramienta, "por_semana": por_semana, "descartadas": descartadas})
 }
 
 fn medir(universos: &[Universo], raiz: &Path, hoy: i64, estancada_dias: i64) -> Value {

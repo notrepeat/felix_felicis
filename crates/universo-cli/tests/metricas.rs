@@ -144,6 +144,7 @@ fn el_uso_del_mcp_se_cuenta_si_esta_registrado() {
         r#"{"fecha":"2026-11-18","herramienta":"search","universo":"todos","ok":true}"#,
         r#"{"fecha":"2026-11-18","herramienta":"search","universo":"vigente","ok":true}"#,
         r#"{"fecha":"2026-11-19","herramienta":"capture","universo":"candidatos","ok":false}"#,
+        r#"{"fecha":"2026-12-16","herramienta":"capture","universo":"candidatos","ok":false,"codigo":"invalid_tool_arguments"}"#,
         "linea rota",
     ];
     fs::write(
@@ -153,8 +154,17 @@ fn el_uso_del_mcp_se_cuenta_si_esta_registrado() {
     .unwrap();
     let u = &metricas(&repo, &[])["uso_mcp"];
     assert_eq!(u["estado"], "medido", "{u}");
-    assert_eq!(u["llamadas"], 3, "{u}");
-    assert_eq!(u["errores"], 1, "{u}");
+    assert_eq!(u["llamadas"], 4, "{u}");
+    assert_eq!(u["errores"], 2, "{u}");
+    assert_eq!(u["errores_por_codigo"]["invalid_tool_arguments"], 1, "{u}");
+    assert_eq!(u["errores_por_codigo"]["sin_codigo"], 1, "{u}");
+    let s = universo_en(&repo, &["metricas"]);
+    assert!(
+        s.stdout
+            .contains("2 con error (invalid_tool_arguments: 1, sin_codigo: 1)"),
+        "{}",
+        s.stdout
+    );
     assert_eq!(u["por_herramienta"]["search"], 2, "{u}");
     assert_eq!(u["descartadas"], 1, "{u}");
 }

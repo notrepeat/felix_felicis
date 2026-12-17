@@ -109,7 +109,9 @@ fn herramienta_caso() -> Value {
         registro_criterio::MAX_PROYECTO,
     };
     let texto = |maximo: usize, descripcion: &str| json!({"type":"string","minLength":1,"maxLength":maximo,"description":descripcion});
-    let notas = |descripcion: &str| json!({"type":"array","maxItems":20,"items":{"type":"string","minLength":1,"maxLength":4096},"description":descripcion});
+    // El mismo tope que aplica `registrar_caso_mcp`: el esquema anunciado es el
+    // que valida la forma antes del worker (`interfaz::validar`).
+    let notas = |descripcion: &str| json!({"type":"array","maxItems":MAX_RASGOS,"items":{"type":"string","minLength":1,"maxLength":4096},"description":descripcion});
     let properties = json!({
         "schema": {"type":"string","const":"felix-mcp-v1"},
         "situation": texto(MAX_SITUACION, "Paraphrase of the situation, not a transcript."),
@@ -612,10 +614,12 @@ fn registrar_caso_mcp(
     let lista = |clave: &str| -> Result<Vec<String>, DomainError> {
         match object.get(clave) {
             None => Ok(Vec::new()),
-            Some(Value::Array(items)) if items.len() <= 30 => items
-                .iter()
-                .map(|v| v.as_str().map(str::to_string).ok_or_else(protocolo))
-                .collect(),
+            Some(Value::Array(items)) if items.len() <= universo_okf::registro_caso::MAX_RASGOS => {
+                items
+                    .iter()
+                    .map(|v| v.as_str().map(str::to_string).ok_or_else(protocolo))
+                    .collect()
+            }
             _ => Err(protocolo()),
         }
     };

@@ -59,21 +59,28 @@ pregunta en una línea antes de capturar: «¿Lo guardo como criterio general
 ## Cómo guardar
 
 Guarda una **paráfrasis concisa** en tercera persona impersonal, no la
-conversación. Con la CLI, dentro del repositorio de criterio:
+conversación. Con el MCP, `capture`; sus argumentos están en «Interfaz del
+MCP», al final, y no son los flags de la CLI. Con la CLI, dentro del
+repositorio de criterio:
 
 ```sh
 universo capturar "<paráfrasis>" --proyecto <proyecto> --tarea <tarea> \
   --validacion explicita|implicita --autor agente:<nombre>
 ```
 
-Con el MCP: `capture` con los mismos datos. Si responde `capture_similar`, ya
-existe: **refuerza** esa nota (`universo reforzar <nota> --proyecto <p>
---contexto <c>` o `reinforce`) en vez de duplicarla. Si el dueño contradice un
-criterio guardado: `universo objetar` (`object`).
+Si `capture` responde `similar` (la CLI: `capture_similar`), ya existe: **refuerza** esa nota
+(`reinforce`, o `universo reforzar <nota> --proyecto <p> --contexto <c>`) en
+vez de duplicarla. Si el dueño contradice un criterio guardado: `object`
+(`universo objetar`).
 
-Antes de decidir algo sobre lo que el dueño podría tener opinión, consulta:
-`universo search <términos> --universo vigente`, luego `candidatos` (MCP:
-`search` con `universe: "todos"`).
+**Una captura que falla no se pierde en silencio.** Si el MCP responde con
+error, corrige lo que diga y reintenta una vez; si vuelve a fallar, guarda con
+la CLI. Si tampoco puedes, dile al dueño qué criterio no se guardó y por qué.
+
+Antes de decidir algo sobre lo que el dueño podría tener opinión, consulta
+primero `vigente` y luego `candidatos`: con el MCP, `search` en todos los
+universos a la vez; con la CLI, `universo search <términos> --universo
+vigente` y después `--universo candidatos`.
 
 ## Cómo va el criterio
 
@@ -100,3 +107,27 @@ no los reemplaza.
 - No escribes fuera de `candidatos`, no editas a mano los archivos de
   `universos/` y no ejecutas `universo seal`.
 - No guardas secretos, credenciales ni datos personales de terceros.
+
+<!-- interfaz-mcp:inicio (generada desde universo-mcp; no editar a mano) -->
+## Interfaz del MCP
+
+Los argumentos del MCP **no son los flags de la CLI**: van en inglés, todos llevan `schema: "felix-mcp-v1"` y no se acepta ningún campo de más. Si tu cliente difiere las herramientas, carga el esquema antes de llamar (en Claude Code: `ToolSearch` con `select:mcp__felix-criterio__<herramienta>`).
+
+| Herramienta | Obligatorios | Opcionales |
+|---|---|---|
+| `context` | `schema: "felix-mcp-v1"`, `node` | `depth`, `include_values`, `universe` |
+| `propose` | `schema: "felix-mcp-v1"`, `delta` | `universe` |
+| `check` | `schema: "felix-mcp-v1"` | `delta`, `universe` |
+| `why` | `schema: "felix-mcp-v1"` | `delta`, `universe` |
+| `search` | `schema: "felix-mcp-v1"`, `query`, `include_values: true` | `limit`, `universe` |
+| `capture` | `schema: "felix-mcp-v1"`, `text`, `project`, `author` | `reason`, `task`, `universe`, `validation` (explicita \| implicita \| pendiente) |
+| `reinforce` | `schema: "felix-mcp-v1"`, `note`, `project`, `context`, `author` | `reason`, `universe`, `validation` (explicita \| implicita \| pendiente) |
+| `object` | `schema: "felix-mcp-v1"`, `note`, `project`, `context`, `author` | `reason`, `universe`, `validation` (explicita \| implicita \| pendiente) |
+| `capture_case` | `schema: "felix-mcp-v1"`, `situation`, `decision`, `project`, `subject`, `author` | `blind`, `contradicts`, `features`, `illustrates`, `outcome`, `reason`, `universe`, `why` |
+| `metrics` | `schema: "felix-mcp-v1"` | `include_values`, `stale_days`, `until` |
+| `dossier` | `schema: "felix-mcp-v1"`, `note`, `include_values: true` | `from`, `to` |
+
+- `author` es el nombre del agente, sin prefijo: el servidor lo guarda como `agente:<author>`.
+- `universe` elige el universo de `felix.toml`; sin él, el por defecto. Sólo `search` acepta `"todos"`.
+- Si la respuesta es `invalid_tool_arguments`, `problems` dice qué campo falta (`missing`), sobra (`unknown`, con el nombre correcto si usaste uno de la CLI) o no vale (`invalid_value`). Corrige y reintenta una vez; si vuelve a fallar, guarda con la CLI y avísale al dueño. Nunca dejes una captura fallida sin decirlo.
+<!-- interfaz-mcp:fin -->

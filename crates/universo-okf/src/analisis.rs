@@ -90,8 +90,20 @@ pub fn tramo(turnos: &[Turno]) -> String {
         .join("\n")
 }
 
+/// Inicio de la sección de la skill que describe los argumentos del MCP,
+/// generada por `universo-mcp`: al analizador no le sirve.
+const INICIO_INTERFAZ_MCP: &str = "<!-- interfaz-mcp:inicio";
+
+/// La guía sin la sección de la interfaz del MCP (va al final de la skill).
+fn guia_de_deteccion(guia: &str) -> &str {
+    guia.find(INICIO_INTERFAZ_MCP)
+        .map_or(guia, |i| &guia[..i])
+        .trim_end()
+}
+
 /// El pedido al modelo: la guía, el criterio ya guardado (títulos) y el tramo.
 pub fn pedido(guia: &str, criterios: &[String], tramo: &str) -> String {
+    let guia = guia_de_deteccion(guia);
     let mut lista = criterios
         .iter()
         .take(200)
@@ -258,6 +270,18 @@ pub fn textos_de(v: &Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_pedido_lleva_la_guia_sin_la_interfaz_del_mcp() {
+        let guia = "# Detectar\n\nQué es criterio.\n\n<!-- interfaz-mcp:inicio (x) -->\n## Interfaz del MCP\n<!-- interfaz-mcp:fin -->\n";
+        let p = pedido(guia, &[], "tramo");
+        assert!(p.contains("Qué es criterio."), "{p}");
+        assert!(
+            !p.contains("Interfaz del MCP") && !p.contains("interfaz-mcp"),
+            "{p}"
+        );
+        assert!(pedido("sin marcas", &[], "t").contains("sin marcas"));
+    }
 
     #[test]
     fn extrae_solo_turnos_de_texto() {
