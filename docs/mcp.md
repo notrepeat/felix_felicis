@@ -23,7 +23,7 @@ puede mezclar con `--root`, `--manifiesto` ni `--invariantes`. Si `felix.toml`
 falta, es inválido, no tiene el universo pedido o pide otra versión del motor,
 el servidor no arranca y dice por qué en stderr. `--ignorar-version` salta el
 control de versión, y `--registrar-uso` anota cada llamada, sin argumentos ni
-respuesta, en `.git/felix-uso-mcp.jsonl` para `universo metricas` (lo agrega
+respuesta (si falla, con su código de error), en `.git/felix-uso-mcp.jsonl` para `universo metricas` (lo agrega
 `universo conectar --aplicar --medir-uso`). Ambas sólo valen con `--criterio`.
 `universo-mcp --help` lista todas las opciones. Con opciones inválidas o
 incompatibles, el servidor no arranca: escribe `mcp_server_failed` en stderr y
@@ -51,6 +51,34 @@ En Windows, los ejecutables llevan `.exe`. Un cliente MCP inicia el proceso y
 negocia MCP `2025-11-25` mediante `initialize`, envía `notifications/initialized` y usa `tools/list` y
 `tools/call`. `stdout` queda reservado al protocolo. El SDK es `rmcp 3.2`, ya
 fijado en el workspace; no se introduce runtime async en el núcleo.
+
+## Una sola descripción de la interfaz
+
+Las definiciones de `tools/list` son la única fuente de la interfaz. De ellas
+salen tres cosas, así que no pueden contradecirse:
+
+- **La validación de argumentos.** Antes de correr la herramienta, el servidor
+  compara la llamada con su propia definición. Si falla, responde
+  `invalid_tool_arguments` con `problems`: cada uno trae el campo (`field`) y
+  qué le pasa (`problem`): `missing` (falta), `unknown` (sobra) o
+  `invalid_value` (no vale). `expected` dice qué se esperaba, y en un campo que
+  sobra con nombre de la CLI (`proyecto`, `autor`, `texto`…) da el nombre
+  correcto. `hint` explica qué hacer. Repite nombres de campo, nunca valores.
+  Si la forma es válida y la herramienta rechaza un valor (un texto de varias
+  líneas, por ejemplo), `problems` viene vacío y `hint` lo dice.
+- **Las `instructions` de `initialize`.** Lo que el cliente pone en el contexto
+  del agente al conectarse: qué es Felix, los universos (cuál escriben los
+  agentes y cuál es el por defecto) y la tabla de campos obligatorios y
+  opcionales de las herramientas anunciadas. Con `--criterio`, si la skill de
+  `~/.claude/skills/felix-criterio/SKILL.md` existe y no es la de esta versión,
+  avisan que la interfaz del servidor manda y que `universo conectar --aplicar`
+  la pone al día.
+- **La sección «Interfaz del MCP» de la skill `felix-criterio`.** Va entre las
+  marcas `interfaz-mcp:inicio` e `interfaz-mcp:fin` y la genera el servidor. Un
+  test de `universo-mcp` falla si la skill no es la que genera el esquema
+  actual; se regenera con
+  `FELIX_REGENERAR_SKILL=1 cargo test -p universo-mcp seccion_mcp`. Otro test
+  falla si el resto de la skill nombra campos del MCP.
 
 ## Contrato de herramientas v1
 
@@ -95,7 +123,7 @@ Códigos que produce el servidor mismo (los del dominio, como
 
 | Código | Dónde | Cuándo |
 |---|---|---|
-| `invalid_tool_arguments` | resultado con `isError` | Falta `schema`, sobra un campo, un valor tiene otro tipo, o `universe` no corresponde (sin `--criterio`, o `todos` fuera de `search`). |
+| `invalid_tool_arguments` | resultado con `isError` | Falta un campo obligatorio, sobra uno, un valor no cumple el esquema, o `universe` no corresponde (sin `--criterio`, o `todos` fuera de `search`). `problems` nombra cada campo y `hint` dice cómo seguir (ver «Una sola descripción de la interfaz»). |
 | `worker_failed` | resultado con `isError` | El proceso hijo que atiende la llamada falló, no respondió JSON o su respuesta pasó el límite. Si vence el plazo, el código es `tool_deadline_exceeded`. |
 | `unknown_tool` | error JSON-RPC (parámetros) | La herramienta no existe o no está anunciada (por ejemplo, `capture` sin universos con escritura). |
 | `pagination_not_supported` | error JSON-RPC (parámetros) | `tools/list` con `cursor`: la lista cabe en una página. |

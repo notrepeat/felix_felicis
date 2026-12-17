@@ -125,6 +125,12 @@ a preguntar ante la duda y a no guardar nada al cerrar una sesión sin tu
 confirmación. `evaluation/run_criterio_deteccion.py` mide su precisión sobre un
 corpus ficticio (fase 10, U13).
 
+La skill no repite a mano los argumentos del MCP: su sección «Interfaz del MCP»
+la genera `universo-mcp` desde el mismo esquema que valida las llamadas, y el
+servidor manda esa misma interfaz en sus instrucciones al conectarse. Si la
+skill instalada queda vieja, el servidor lo avisa y `universo conectar
+--aplicar` la pone al día. Ver [MCP](mcp.md#una-sola-descripción-de-la-interfaz).
+
 ## Conectar un repositorio de criterio a Claude Code
 
 Dentro del repositorio de criterio (el que crea `universo init --git`):
@@ -195,8 +201,9 @@ Lo calcula todo desde lo que el repositorio ya guarda:
   (`--estancada-dias`). `--hasta AAAA-MM-DD` fija la fecha de corte.
 - **Uso del MCP**, si lo activas con `universo conectar --aplicar --medir-uso`.
   Cada llamada de un agente deja una línea en `.git/felix-uso-mcp.jsonl` (en un
-  worktree, en su directorio de Git) con la fecha, la herramienta, el universo y
-  si falló. Nunca guarda el contenido: ni la consulta ni la respuesta, y un
+  worktree, en su directorio de Git) con la fecha, la herramienta, el universo,
+  si falló y con qué código (por ejemplo, `invalid_tool_arguments`); las
+  métricas agrupan los errores por código. Nunca guarda el contenido: ni la consulta ni la respuesta, y un
   universo que no existe queda como `otro`. Está dentro de Git, así que no se
   versiona y cada computador mide el suyo. Para
   apagarlo: `git config --unset felix.medirUso` y

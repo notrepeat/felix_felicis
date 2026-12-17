@@ -162,7 +162,21 @@ fn repo_captura(dir: &Path) {
 
 /// Sesión MCP: handshake y una lista de peticiones; devuelve cada `result`.
 fn sesion(args: &[&str], peticiones: &[(&str, Value)]) -> Vec<Value> {
-    let mut hijo = Command::new(env!("CARGO_BIN_EXE_universo-mcp"))
+    sesion_en(args, None, peticiones).1
+}
+
+/// Como `sesion`, con `HOME` opcional; devuelve también el `result` de
+/// `initialize`.
+fn sesion_en(
+    args: &[&str],
+    home: Option<&Path>,
+    peticiones: &[(&str, Value)],
+) -> (Value, Vec<Value>) {
+    let mut comando = Command::new(env!("CARGO_BIN_EXE_universo-mcp"));
+    if let Some(home) = home {
+        comando.env("HOME", home).env_remove("USERPROFILE");
+    }
+    let mut hijo = comando
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -174,6 +188,7 @@ fn sesion(args: &[&str], peticiones: &[(&str, Value)]) -> Vec<Value> {
     let mut linea = String::new();
     writeln!(stdin, "{}", json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"prueba","version":"1"}}})).unwrap();
     stdout.read_line(&mut linea).unwrap();
+    let inicio: Value = serde_json::from_str::<Value>(&linea).unwrap()["result"].clone();
     writeln!(
         stdin,
         "{}",
@@ -196,7 +211,7 @@ fn sesion(args: &[&str], peticiones: &[(&str, Value)]) -> Vec<Value> {
     }
     drop(stdin);
     let _ = hijo.wait();
-    resultados
+    (inicio, resultados)
 }
 
 fn herramienta(nombre: &str, argumentos: Value) -> (&'static str, Value) {
@@ -621,4 +636,131 @@ fn dossier_arma_el_expediente_sin_escribir() {
         "{}",
         r[4]
     );
+}
+
+/// Las `instructions` de `initialize` describen la interfaz que el servidor
+/// anuncia (generada del mismo esquema que valida) y avisan si la skill
+/// instalada no es la de esta versión.
+#[test]
+fn initialize_trae_la_interfaz_y_avisa_si_la_skill_esta_desactualizada() {
+    let dir = tempfile::tempdir().unwrap();
+    repo_captura(dir.path());
+    let criterio = dir.path().to_str().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let skill = home.path().join(".claude/skills/felix-criterio/SKILL.md");
+    std::fs::create_dir_all(skill.parent().unwrap()).unwrap();
+
+    let instrucciones = |h: &Path| {
+        let (inicio, _) = sesion_en(&["--criterio", criterio], Some(h), &[]);
+        inicio["instructions"].as_str().unwrap().to_string()
+    };
+    // Sin skill instalada (puede ser otro cliente): interfaz, sin aviso.
+    let sin = instrucciones(home.path());
+    assert!(
+        sin.contains("`candidatos` (agents write, default)"),
+        "{sin}"
+    );
+    assert!(sin.contains("`vigente` (read-only)"), "{sin}");
+    assert!(
+        sin.contains("| `capture` | `schema: \"felix-mcp-v1\"`, `text`, `project`, `author` |"),
+        "{sin}"
+    );
+    assert!(!sin.contains("WARNING"), "{sin}");
+    // Una skill de otra versión: aviso con el comando que la pone al día.
+    std::fs::write(&skill, "--proyecto --autor agente:x").unwrap();
+    let vieja = instrucciones(home.path());
+    assert!(
+        vieja.contains("WARNING") && vieja.contains("universo conectar --aplicar"),
+        "{vieja}"
+    );
+    // La de esta versión: sin aviso.
+    std::fs::write(&skill, universo_mcp::interfaz::SKILL).unwrap();
+    assert!(!instrucciones(home.path()).contains("WARNING"));
+}
+
+/// Una captura con los nombres de la CLI no se pierde a ciegas: el error dice
+/// qué falta, qué sobra y cómo se llama de verdad, sin repetir valores; el
+/// registro de uso anota el código. La misma captura corregida se guarda.
+#[test]
+fn una_captura_con_nombres_de_la_cli_dice_que_campo_corregir() {
+    let dir = tempfile::tempdir().unwrap();
+    repo_captura(dir.path());
+    std::fs::create_dir(dir.path().join(".git")).unwrap();
+    let criterio = dir.path().to_str().unwrap();
+    let (_, r) = sesion_en(
+        &["--criterio", criterio, "--registrar-uso"],
+        None,
+        &[
+            herramienta(
+                "capture",
+                json!({"texto":"Paráfrasis privada","proyecto":"p","autor":"agente:x","universe":"candidatos"}),
+            ),
+            herramienta(
+                "capture",
+                json!({"schema":"felix-mcp-v1","text":"Documentar cada función pública","project":"p","author":"x","universe":"todos"}),
+            ),
+            herramienta(
+                "capture",
+                json!({"schema":"felix-mcp-v1","text":"Documentar cada función pública","project":"p","author":"x","task":"dos\nlíneas"}),
+            ),
+            herramienta(
+                "capture",
+                json!({"schema":"felix-mcp-v1","text":"Documentar cada función pública","project":"p","author":"x"}),
+            ),
+        ],
+    );
+    let error = &r[0]["structuredContent"];
+    assert_eq!(r[0]["isError"], true);
+    assert_eq!(error["code"], "invalid_tool_arguments");
+    assert_eq!(error["tool"], "capture");
+    let problemas: Vec<(String, String)> = error["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            (
+                p["field"].as_str().unwrap().into(),
+                p["problem"].as_str().unwrap().into(),
+            )
+        })
+        .collect();
+    for esperado in [
+        ("schema", "missing"),
+        ("text", "missing"),
+        ("project", "missing"),
+        ("author", "missing"),
+        ("proyecto", "unknown"),
+    ] {
+        assert!(
+            problemas.contains(&(esperado.0.into(), esperado.1.into())),
+            "{esperado:?}: {error}"
+        );
+    }
+    assert!(error["hint"].as_str().unwrap().contains("not the flags"));
+    // El universo no tiene que ver: no se repite como si fuera la causa.
+    assert!(error.get("universe").is_none(), "{error}");
+    assert!(!error.to_string().contains("Paráfrasis privada"));
+    // "todos" sólo vale en search, y se dice en el campo.
+    assert_eq!(
+        r[1]["structuredContent"]["problems"][0]["field"],
+        "universe"
+    );
+    // Forma válida pero valor rechazado por la herramienta: pista de valor.
+    let valor = &r[2]["structuredContent"];
+    assert_eq!(valor["code"], "invalid_tool_arguments", "{valor}");
+    assert_eq!(valor["problems"], json!([]));
+    assert!(
+        valor["hint"].as_str().unwrap().contains("single line"),
+        "{valor}"
+    );
+    // Corregida, se guarda.
+    assert_eq!(r[3]["structuredContent"]["status"], "applied", "{}", r[3]);
+    let uso = std::fs::read_to_string(dir.path().join(".git/felix-uso-mcp.jsonl")).unwrap();
+    let lineas: Vec<Value> = uso
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lineas[0]["codigo"], "invalid_tool_arguments", "{uso}");
+    assert!(lineas[3].get("codigo").is_none(), "{uso}");
+    assert!(!uso.contains("Paráfrasis"), "{uso}");
 }

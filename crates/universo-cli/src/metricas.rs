@@ -120,9 +120,21 @@ fn texto(m: &Value) -> String {
     ));
     let u = &m["uso_mcp"];
     if u["estado"] == "medido" {
+        let codigos: Vec<String> = u["errores_por_codigo"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(c, n)| format!("{c}: {n}"))
+            .collect();
         t.push_str(&format!(
-            "uso del MCP: {} llamadas, {} con error\n",
-            u["llamadas"], u["errores"]
+            "uso del MCP: {} llamadas, {} con error{}\n",
+            u["llamadas"],
+            u["errores"],
+            if codigos.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", codigos.join(", "))
+            }
         ));
     } else if u["estado"] == "sin_llamadas" {
         t.push_str("uso del MCP: activado, sin llamadas todavía\n");

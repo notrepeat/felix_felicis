@@ -1,5 +1,6 @@
 use crate::{
     dominio::{ESCRITURA, ServerConfig, UniversoMcp, herramientas},
+    interfaz::{self, EstadoSkill, Problema, UniversoInfo},
     transporte::Acotado,
     worker,
 };
@@ -17,9 +18,45 @@ struct Servidor {
     universos: Vec<UniversoMcp>,
     por_defecto: Option<String>,
     ocupado: Arc<tokio::sync::Semaphore>,
+    /// `instructions` de `initialize`, armadas al arrancar.
+    instrucciones: String,
 }
 
 impl Servidor {
+    /// Las definiciones que anuncia `tools/list`: la fuente de la validación
+    /// de argumentos y de las `instructions`.
+    fn definiciones(&self) -> Vec<Value> {
+        let mut definiciones = herramientas(!self.universos.is_empty(), self.escritura());
+        if crate::metricas::activa() {
+            definiciones.push(crate::metricas::definicion());
+            definiciones.push(crate::expediente::definicion());
+        }
+        definiciones
+    }
+
+    /// Problemas de forma de una llamada a una herramienta anunciada, contra
+    /// su propia definición. `universe: "todos"` sólo vale en `search`.
+    fn problemas(&self, herramienta: &str, argumentos: &Map<String, Value>) -> Vec<Problema> {
+        let Some(definicion) = self
+            .definiciones()
+            .into_iter()
+            .find(|d| d["name"] == herramienta)
+        else {
+            return Vec::new();
+        };
+        let mut problemas = interfaz::validar(&definicion, argumentos);
+        if herramienta != "search"
+            && argumentos.get("universe").and_then(Value::as_str) == Some(TODOS)
+        {
+            problemas.push(Problema {
+                campo: "universe".into(),
+                problema: "invalid_value",
+                esperado: Some("a universe name; \"todos\" is only for search".into()),
+            });
+        }
+        problemas
+    }
+
     fn escritura(&self) -> bool {
         self.universos.iter().any(|u| u.escritura)
     }
@@ -75,6 +112,24 @@ fn error(code: &str) -> (Value, bool) {
     )
 }
 
+/// Un `invalid_tool_arguments` que llega de la herramienta (la forma ya pasó
+/// la validación) se completa con su pista: el motor rechazó un valor.
+fn completar_error(herramienta: &str, value: Value) -> Value {
+    if value["code"] == "invalid_tool_arguments" && value.get("problems").is_none() {
+        let mut completo = interfaz::error_argumentos(herramienta, &[]);
+        if let Some(universo) = value.get("universe") {
+            completo["universe"] = universo.clone();
+        }
+        return completo;
+    }
+    value
+}
+
+/// El código de error de una respuesta, para el registro de uso.
+fn codigo(value: &Value, error: bool) -> Option<&str> {
+    error.then(|| value["code"].as_str()).flatten()
+}
+
 /// Una llamada a la vez: si el worker está ocupado, `server_busy`.
 fn turno(
     ocupado: &Arc<tokio::sync::Semaphore>,
@@ -82,7 +137,7 @@ fn turno(
     universo: Option<&str>,
 ) -> Result<tokio::sync::OwnedSemaphorePermit, ErrorData> {
     Arc::clone(ocupado).try_acquire_owned().map_err(|_| {
-        crate::uso::anotar(herramienta, universo, false);
+        crate::uso::anotar(herramienta, universo, false, Some("server_busy"));
         ErrorData::internal_error("server_busy", None)
     })
 }
@@ -144,6 +199,7 @@ impl ServerHandler for Servidor {
     fn get_info(&self) -> ServerInfo {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
             .with_protocol_version(ProtocolVersion::V_2025_11_25)
+            .with_instructions(self.instrucciones.clone())
     }
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
         Cow::Owned(vec![ProtocolVersion::V_2025_11_25])
@@ -156,12 +212,7 @@ impl ServerHandler for Servidor {
         if request.is_some_and(|p| p.cursor.is_some()) {
             return Err(ErrorData::invalid_params("pagination_not_supported", None));
         }
-        let mut definiciones = herramientas(!self.universos.is_empty(), self.escritura());
-        if crate::metricas::activa() {
-            definiciones.push(crate::metricas::definicion());
-            definiciones.push(crate::expediente::definicion());
-        }
-        let tools = a_tools(definiciones)?;
+        let tools = a_tools(self.definiciones())?;
         Ok(ListToolsResult {
             tools,
             ..Default::default()
@@ -175,6 +226,14 @@ impl ServerHandler for Servidor {
         let nombre = request.name.into_owned();
         if matches!(nombre.as_str(), "metrics" | "dossier") && crate::metricas::activa() {
             let argumentos: Map<String, Value> = request.arguments.unwrap_or_default();
+            let problemas = self.problemas(&nombre, &argumentos);
+            if !problemas.is_empty() {
+                return resultado(
+                    &nombre,
+                    None,
+                    (interfaz::error_argumentos(&nombre, &problemas), true),
+                );
+            }
             // Mismo límite de concurrencia que las demás herramientas.
             let permit = turno(&self.ocupado, &nombre, None)?;
             let es_metrica = nombre == "metrics";
@@ -193,15 +252,12 @@ impl ServerHandler for Servidor {
                     true,
                 )
             });
-            crate::uso::anotar(&nombre, None, !error);
-            let text = texto(&value)?;
-            let mut result = if error {
-                CallToolResult::error(vec![ContentBlock::text(text)])
+            let value = if error {
+                completar_error(&nombre, value)
             } else {
-                CallToolResult::success(vec![ContentBlock::text(text)])
+                value
             };
-            result.structured_content = Some(value);
-            return Ok(result.into());
+            return resultado(&nombre, None, (value, error));
         }
         let consulta = matches!(
             nombre.as_str(),
@@ -209,10 +265,11 @@ impl ServerHandler for Servidor {
         );
         let escritura = ESCRITURA.contains(&nombre.as_str()) && self.escritura();
         if !(consulta || escritura) {
-            crate::uso::anotar("desconocida", None, false);
+            crate::uso::anotar("desconocida", None, false, Some("unknown_tool"));
             return Err(ErrorData::invalid_params("unknown_tool", None));
         }
         let mut argumentos: Map<String, Value> = request.arguments.unwrap_or_default();
+        let problemas = self.problemas(&nombre, &argumentos);
         let universo = argumentos.remove("universe");
         let herramienta = nombre.clone();
         // Sólo un universo conocido (o «todos») se anota tal cual: el
@@ -235,8 +292,13 @@ impl ServerHandler for Servidor {
                 })
             })
             .unwrap_or(20) as usize;
-        let (value, error) = match self.destinos(&nombre, universo) {
-            Err(code) => error(code),
+        let destinos = if problemas.is_empty() {
+            self.destinos(&nombre, universo).map_err(error)
+        } else {
+            Err((interfaz::error_argumentos(&nombre, &problemas), true))
+        };
+        let (value, error) = match destinos {
+            Err(fallo) => fallo,
             Ok(destinos) => {
                 let permit = turno(&self.ocupado, &herramienta, universo_pedido.as_deref())?;
                 let varios = destinos.len() > 1;
@@ -288,16 +350,30 @@ impl ServerHandler for Servidor {
                 }
             }
         };
-        crate::uso::anotar(&herramienta, universo_pedido.as_deref(), !error);
-        let text = texto(&value)?;
-        let mut result = if error {
-            CallToolResult::error(vec![ContentBlock::text(text)])
+        let value = if error {
+            completar_error(&herramienta, value)
         } else {
-            CallToolResult::success(vec![ContentBlock::text(text)])
+            value
         };
-        result.structured_content = Some(value);
-        Ok(result.into())
+        resultado(&herramienta, universo_pedido.as_deref(), (value, error))
     }
+}
+
+/// Anota la llamada (con su código si falló) y arma el resultado MCP.
+fn resultado(
+    herramienta: &str,
+    universo: Option<&str>,
+    (value, error): (Value, bool),
+) -> Result<CallToolResponse, ErrorData> {
+    crate::uso::anotar(herramienta, universo, !error, codigo(&value, error));
+    let text = texto(&value)?;
+    let mut result = if error {
+        CallToolResult::error(vec![ContentBlock::text(text)])
+    } else {
+        CallToolResult::success(vec![ContentBlock::text(text)])
+    };
+    result.structured_content = Some(value);
+    Ok(result.into())
 }
 
 /// Sirve por stdio. `universos` vacío: rutas explícitas (`config`); con
@@ -307,12 +383,33 @@ pub async fn servir(
     universos: Vec<UniversoMcp>,
     por_defecto: Option<String>,
 ) -> Result<(), ()> {
-    let server = Servidor {
+    let mut server = Servidor {
         config,
         universos,
         por_defecto,
         ocupado: Arc::new(tokio::sync::Semaphore::new(1)),
+        instrucciones: String::new(),
     };
+    // La skill instalada sólo se compara con `--criterio`, que es como la
+    // instala `universo conectar`.
+    let skill = if server.universos.is_empty() {
+        EstadoSkill::Ausente
+    } else {
+        let instalada = interfaz::ruta_skill_claude().and_then(|r| std::fs::read_to_string(r).ok());
+        interfaz::estado_skill(instalada.as_deref())
+    };
+    let info: Vec<UniversoInfo> = server
+        .universos
+        .iter()
+        .map(|u| UniversoInfo {
+            nombre: &u.nombre,
+            escritura: u.escritura,
+            por_defecto: server.por_defecto.as_deref() == Some(u.nombre.as_str()),
+        })
+        .collect();
+    let instrucciones = interfaz::instrucciones(&server.definiciones(), &info, skill);
+    drop(info);
+    server.instrucciones = instrucciones;
     let service = server
         .serve(Acotado::new(tokio::io::stdin(), tokio::io::stdout()))
         .await
