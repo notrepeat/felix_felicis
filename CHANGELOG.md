@@ -3,6 +3,20 @@
 Los cambios se agrupan por release. Desde `0.2.0`, el detalle de cada versión
 está en sus notas (`docs/release/`); aquí queda el resumen.
 
+## 0.11.2 — sin publicar
+
+Parche. Ver [notas](docs/release/v0.11.2.md).
+
+- El MCP tiene una sola descripción de su interfaz. Las definiciones de
+  `tools/list` validan los argumentos antes de correr la herramienta,
+  arman las `instructions` de `initialize` y generan la sección «Interfaz del
+  MCP» de la skill `felix-criterio`, con un test que exige que coincidan.
+- `invalid_tool_arguments` trae `problems`: qué campo falta, sobra o no vale,
+  con el nombre correcto si se usó uno de la CLI. Nunca repite valores.
+- Las `instructions` avisan si la skill instalada no es la de esta versión.
+- El registro de uso del MCP anota el código de cada error y `universo
+  metricas` agrupa los errores por código.
+
 ## 0.11.1 — 2026-12-08
 
 Parche. Ver [notas](docs/release/v0.11.1.md).
